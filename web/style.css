@@ -12,10 +12,8 @@ button:disabled{cursor:default}
 #field{width:100%;height:100%;isolation:isolate;position:relative;overflow:hidden;font-size:1.26cqw;user-select:none}
 #map,#arena,#roads,#spots,#shade,#notes{position:absolute;inset:0;width:100%;height:100%}
 #map,#arena{background-size:100% 100%;background-repeat:no-repeat}
-#map{background-image:url("/*VALLEY*/")}
-#arena{background-image:url("/*ARENA*/")}
-.tokenface{display:block;width:100%;height:100%;border-radius:50%;background-image:url("/*PORTRAITS*/");background-size:202% 202%;background-repeat:no-repeat;box-shadow:inset 0 0 .45cqw #1d1007}
-.p0{background-image:url("/*KIPET*/");background-size:cover;background-position:center}
+.tokenface{display:block;width:100%;height:100%;border-radius:50%;background-size:202% 202%;background-repeat:no-repeat;box-shadow:inset 0 0 .45cqw #1d1007}
+.p0{background-size:cover;background-position:center}
 .p1{background-position:100% 0}.p2{background-position:0 100%}.p3{background-position:100% 100%}
 #shade,#notes{pointer-events:none}
 #shade{background:linear-gradient(180deg,#071313b5,transparent 13%,transparent 75%,#0815149e 96%,#081514ea),radial-gradient(ellipse at 50% 50%,transparent 62%,#09171866 100%);box-shadow:inset 0 0 0 .12cqw #af8245,inset 0 0 0 .27cqw #17160f,inset 0 0 2cqw #281d08ab}

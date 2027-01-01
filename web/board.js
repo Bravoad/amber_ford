@@ -130,6 +130,7 @@ function resultScreen(){
   click('fresh',reset);click('leave',retreat);click('retry',()=>{mode='map';hide();startBattle()});
 }
 document.addEventListener('keydown',e=>{
+  if(stage.inert)return;
   if(e.key==='Escape'&&dialog&&dialog!=='result'){hide();return}
   if(dialog&&e.key==='Tab'){
     const items=[...panel.querySelectorAll('button:not(:disabled), a[href]')];
@@ -141,7 +142,17 @@ document.addEventListener('keydown',e=>{
     e.preventDefault();if(mode==='map')endDay();else playerTurn(-1);
   }
 });
-load();setupMap();setupBoard();
+load();
 if(mode==='fight'){
-  renderFight();if(army()[10])resultScreen();else advanceAI();
-}else{renderMap();if(stats()[0]===12)encounter()}
+  $('#loading').classList.add('battle');
+  $('#loadingStatus').textContent='Загрузка поля боя…';
+}
+function prepareScene(){
+  setupMap();setupBoard();
+  if(mode==='fight')renderFight();else renderMap();
+}
+function resumeScene(){
+  if(mode==='fight'){
+    if(army()[10])resultScreen();else advanceAI();
+  }else if(stats()[0]===12)encounter();
+}

@@ -20,8 +20,10 @@ try {
     function Read-AmberData([string]$name) {
         return [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $PSScriptRoot $name)))
     }
-    $page = (Read-AmberText 'web/layout.html').Replace('/*THEME*/', (Read-AmberText 'web/style.css') + [Environment]::NewLine + (Read-AmberText 'web/board.css'))
+    $styles = 'style','board','loader' | ForEach-Object { Read-AmberText "web/$_.css" }
+    $page = (Read-AmberText 'web/layout.html').Replace('/*THEME*/', ($styles -join "`n"))
     $page = $page.Replace('/*ICONS*/', (Read-AmberText 'web/icons.js'))
+    $page = $page.Replace('/*LOADER*/', (Read-AmberText 'web/loader.js'))
     $page = $page.Replace('/*RULES*/', (Read-AmberText 'web/map.js') + [Environment]::NewLine + (Read-AmberText 'web/board.js'))
     $page = $page.Replace('/*WASM*/', (Read-AmberData 'game.wasm'))
     foreach($asset in 'arena','valley','portraits','kipet'){

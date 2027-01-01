@@ -6,9 +6,22 @@
 <meta name="theme-color" content="#101e20">
 <title>Янтарный брод • Тактическая стратегия</title>
 <style>/*THEME*/</style>
+<style id="art"></style>
 </head>
 <body>
-<main id="stage" aria-label="Янтарный брод">
+<div id="loading">
+  <section class="load-window trim" aria-labelledby="loadingTitle">
+    <div id="loadingGem" aria-hidden="true"></div>
+    <h1 id="loadingTitle">Янтарный брод</h1>
+    <div id="loadingProgress" role="progressbar" aria-labelledby="loadingStatus" aria-valuemin="0" aria-valuemax="4" aria-valuenow="0">
+      <div class="load-track"><i></i></div>
+    </div>
+    <div id="loadingStatus" role="status">Загрузка карты…</div>
+    <button id="retryLoad" type="button" hidden>Повторить загрузку</button>
+    <noscript>Для запуска игры включите JavaScript.</noscript>
+  </section>
+</div>
+<main id="stage" aria-label="Янтарный брод" aria-busy="true" inert>
   <div id="field">
     <div id="map">
       <svg id="roads" viewBox="0 0 1586 992" preserveAspectRatio="none" aria-hidden="true"></svg>
@@ -27,9 +40,15 @@
   </div>
 </main>
 <script>/*ICONS*/</script>
+<script>/*LOADER*/</script>
 <script>
 const binary = '/*WASM*/';
 /*RULES*/
 </script>
+<!-- Keep large data URLs after the first screen. Start decoding as each arrives. -->
+<script>loadArt('#map, #loading:not(.battle)::before','/*VALLEY*/')</script>
+<script>loadArt('#arena, #loading.battle::before','/*ARENA*/')</script>
+<script>loadArt('.tokenface','/*PORTRAITS*/')</script>
+<script>loadArt('.p0','/*KIPET*/')</script>
 </body>
 </html>

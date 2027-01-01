@@ -1,0 +1,9 @@
+.blood/
+node_modules/
+*.tmp
+*.log
+.DS_Store
+Thumbs.db
+qa/*.png
+!qa/map.png
+!qa/forecast.png

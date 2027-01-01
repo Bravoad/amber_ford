@@ -1,0 +1,89 @@
+const assert = require('node:assert/strict');
+const {chromium}=require('playwright');
+const {pathToFileURL}=require('node:url');
+const {resolve}=require('node:path');
+(async()=>{
+ const browser=await chromium.launch({channel:'msedge',headless:true});
+ try {
+   const errors=[];
+   const p=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+   p.setDefaultTimeout(4500);
+   p.on('pageerror',e=>errors.push(String(e)));
+   const click=s=>p.locator(s).click(), wait=t=>p.waitForTimeout(t);
+   const idle=()=>p.waitForFunction(()=>!busy);
+   const locationState=()=>p.evaluate(()=>[...stats()]);
+   const battleState=()=>p.evaluate(()=>[...army()]);
+   const walkTo=async i=>{await click('#spot'+i);await idle()};
+   const shot=async n=>{await wait(300);if(process.env.AMBER_SHOTS)await p.screenshot({path:resolve(__dirname,n+'.png')})};
+   const end=()=>click('#end');
+   const buy=async n=>{await click('#forge');await click('#buy'+n);await click('#ok')};
+   const cell=async n=>{await click('#cell'+n);await idle()};
+   await p.goto(pathToFileURL(resolve(__dirname,'../index.html')).href);
+   await p.locator('#spot1').waitFor();
+   const checkLeader=async()=>{
+     assert.equal(await p.locator('.roster .stats b').innerText(),'Кипет');
+     await click('#help');
+     assert.match(await p.locator('#panel').innerText(),/Кипет/);
+     await click('#ok');
+   };
+   await checkLeader();
+   await p.mouse.move(10,10);
+   await shot('map');
+   await walkTo(6);
+   assert.equal((await locationState())[2],4);
+   await walkTo(4);await walkTo(5);
+   assert.deepEqual((await locationState()).slice(0,5),[5,1,0,150,4]);
+   await buy(0);
+   await p.reload();await p.locator('#spot1').waitFor();
+   assert.equal((await locationState())[8],1);
+   await end(); await walkTo(12);
+   assert.deepEqual((await locationState()).slice(0,5),[7,2,0,25,0]);
+   await end();await walkTo(8);await buy(1);await walkTo(10);
+   await end();await walkTo(11);await buy(2);await walkTo(12);
+   await shot('encounter');
+   await click('#engage');
+   await checkLeader();
+   assert.match(await p.locator('.queueface').first().getAttribute('title'),/^Кипет ·/);
+   await p.locator('#cell19').hover();
+   assert.match(await p.locator('#tip').innerText(),/^Кипет ·/);
+   assert.equal(await p.evaluate(()=>{
+     const portrait=selector=>getComputedStyle(document.querySelector(selector)).backgroundImage;
+     const leader=portrait('#hero .p0');
+     return leader.startsWith('url("data:image/png;base64,') &&
+       ['#u0 .p0','.queueface .p0','.roster .p0'].every(s=>portrait(s)===leader) &&
+       portrait('#u1 .p1')!==leader;
+   }),true);
+   assert.deepEqual(await battleState(),[19,37,25,43,42,30,19,32,0,1,0,3]);
+   await cell(22);await p.reload();await p.locator('#cell25').waitFor();
+   await shot('archer');
+   assert.equal((await battleState())[8],1);
+   for(let round=0;round<12;round++){
+      const b=await battleState();
+      if(b[10]!==0)break;
+      assert(b[8]<2);
+      await cell(b[6]>0?b[2]:b[3]);
+   }
+   await p.locator('#fresh').waitFor();
+   assert.match(await p.locator('#panel').innerText(),/Отряд Кипета/);
+   assert.equal((await battleState())[10],1);
+   assert.equal((await locationState())[11],3);
+   await shot('win');
+   await p.reload();await click('#fresh');
+   assert.deepEqual((await locationState()).slice(0,5),[0,1,4,50,0]);
+   await walkTo(4);await walkTo(12);await end();await walkTo(12);await click('#engage');
+   await click('#retreat');await click('#leave');
+   assert.equal((await locationState())[0],9);
+   await walkTo(12);await click('#engage');
+   for(let turn=0;turn<20;turn++){
+     if((await battleState())[10]!==0)break;
+     await click('#skip');await idle();
+   }
+   assert.equal((await battleState())[10],-1);
+   await click('#retry');assert.equal((await battleState())[9],1);
+   await click('#again');await click('#fresh');
+   await p.setViewportSize({width:1280,height:720});await shot('wide');
+   await p.setViewportSize({width:430,height:860});await shot('portrait');
+   assert.deepEqual(errors,[]);
+   console.log('PASS: locked bridge, loot, forge, day income, map & battle reload, full upgrades, victory, restart, retreat, defeat and retry');
+ } finally {await browser.close()}
+})().catch(err=>{console.error(err);process.exitCode=1;});

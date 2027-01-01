@@ -1,0 +1,177 @@
+namespace amber
+
+// The browser reserves one contiguous Journey for the campaign.
+@repr(C) @derive(Copy)
+pub struct Journey {
+    pos: i32 = 0, day: i32 = 1, moves: i32 = 4,
+    gold: i32 = 50, wood: i32 = 0, crystal: i32 = 0,
+    seen: i32 = 1, bridge: i32 = 0, sword: i32 = 0, armor: i32 = 0,
+    rune: i32 = 0, finished: i32 = 0
+}
+
+@export("amber_init")
+pub fn init(mut s: Journey) -> i32 {
+    s = Journey {}
+    1
+}
+
+@export("amber_flag")
+pub fn visited(s: Journey, n: i32) -> i32 {
+    if n < 0 || n >= 13 { return 0 }
+    (s.seen >> n) & 1
+}
+
+// Roads form a tree rooted in the village. Each edge costs one move.
+@export("amber_parent")
+pub fn parent(n: i32) -> i32 {
+    match n {
+        1 => 0, 2 => 1, 3 | 4 | 6 => 2, 5 => 4, 7 => 6,
+        8 | 9 => 7, 10 | 12 => 9, 11 => 10, _ => -1,
+    }
+}
+
+@export("amber_next")
+pub fn next_stop(start: i32, goal: i32) -> i32 {
+    if goal < 0 || goal >= 13 || start < 0 || start >= 13 { return -1 }
+    if start == goal { return start }
+    let n = goal
+    for _ in 0..13 {
+        let p = parent(n)
+        if p == start { return n }
+        if p < 0 { break }
+        n = p
+    }
+    parent(start)
+}
+
+@export("amber_travel")
+pub fn travel(mut s: Journey, goal: i32) -> i32 {
+    if s.finished != 0 || goal == s.pos || goal < 0 || goal >= 13 { return 0 }
+    if s.moves <= 0 { return -1 }
+    if goal >= 6 && s.bridge == 0 && s.wood < 4 { return -2 }
+    let n = next_stop(s.pos, goal)
+    if n == 6 && s.bridge == 0 {
+        s.wood = s.wood - 4
+        s.bridge = 1
+    }
+    s.moves = s.moves - 1
+    s.pos = n
+    if visited(s, n) == 1 { return 1 }
+    s.seen = s.seen | (1 << n)
+    match n {
+        1 | 4 => { s.wood = s.wood + 2 }
+        3 | 5 => { s.gold = s.gold + 100 }
+        8 => { s.wood = s.wood + 3 }
+        11 => { s.crystal = s.crystal + 3 }
+        _ => {}
+    }
+    1
+}
+
+@export("amber_day")
+pub fn rest(mut s: Journey) -> i32 {
+    if s.finished != 0 || s.day >= 99999 { return 0 }
+    s.day = s.day + 1
+    s.moves = 4
+    let income = 25 * visited(s, 5)
+    s.gold = s.gold + income
+    income
+}
+
+// Weapon, armor and the amber rune are each bought once.
+@export("amber_buy")
+pub fn buy(mut s: Journey, item: i32) -> i32 {
+    if s.finished != 0 { return 0 }
+    if item == 0 && s.sword == 0 && s.gold >= 150 {
+        s.gold = s.gold - 150
+        s.sword = 1
+        return 1
+    }
+    if item == 1 && s.armor == 0 && s.wood >= 3 && s.bridge == 1 {
+        s.wood = s.wood - 3
+        s.armor = 1
+        return 1
+    }
+    if item == 2 && s.rune == 0 && s.crystal >= 3 {
+        s.crystal = s.crystal - 3
+        s.rune = 1
+        return 1
+    }
+    0
+}
+
+@export("amber_attack")
+pub fn attack_buff(s: Journey) -> i32 { s.sword * 2 + s.rune }
+
+@export("amber_health")
+pub fn health_buff(s: Journey) -> i32 { s.armor * 6 + 6 * visited(s, 10) }
+
+@export("amber_finish")
+pub fn finish(mut s: Journey, victory: i32) -> i32 {
+    if s.pos != 12 || s.finished != 0 { return 0 }
+    if victory == 1 {
+        s.finished = if s.day <= 4 { 3 } else if s.day <= 6 { 2 } else { 1 }
+        return s.finished
+    }
+    s.pos = 9
+    let _ = rest(mut s)
+    0
+}
+
+test "bridge requires wood without spending a move" {
+    let s = Journey {}
+    assert travel(mut s,12) == -2
+    assert s.moves == 4 && s.pos == 0
+    assert travel(mut s,4) == 1 && s.wood == 2
+    assert travel(mut s,4) == 1
+    assert travel(mut s,4) == 1 && s.wood == 4
+    assert buy(mut s,1) == 0
+    assert travel(mut s,12) == 1 && s.pos == 2
+    assert travel(mut s,12) == -1
+    assert rest(mut s) == 0
+    assert travel(mut s,12) == 1 && s.bridge == 1 && s.wood == 0
+    assert travel(mut s,0) == 1
+    assert travel(mut s,6) == 1 && s.wood == 0
+}
+
+test "no twice looted supplies and no repeat purchase" {
+    let s = Journey {}
+    for _ in 0..3 { assert travel(mut s,3) == 1 }
+    assert buy(mut s,0) == 1 && s.gold == 0
+    assert travel(mut s,2) == 1
+    assert rest(mut s) == 0
+    assert travel(mut s,3) == 1 && s.gold == 0
+    assert buy(mut s,0) == 0 && attack_buff(s) == 2
+}
+
+test "all paths terminate" {
+    for start in 0..13 {
+        for goal in 0..13 {
+            let at = start.to_i32()
+            for _ in 0..13 {
+                if at == goal.to_i32() { break }
+                at = next_stop(at,goal.to_i32())
+            }
+            assert at == goal.to_i32()
+        }
+    }
+}
+
+test "a day-four journey can buy all upgrades and complete the mission" {
+    let s = Journey {}
+    for _ in 0..4 { assert travel(mut s,5) == 1 }
+    assert buy(mut s,0) == 1
+    assert rest(mut s) == 25
+    for _ in 0..4 { assert travel(mut s,12) == 1 }
+    assert rest(mut s) == 25
+    assert travel(mut s,8) == 1
+    assert buy(mut s,1) == 1
+    for _ in 0..3 { assert travel(mut s,10) == 1 }
+    assert rest(mut s) == 25
+    assert travel(mut s,11) == 1
+    assert buy(mut s,2) == 1
+    for _ in 0..3 { assert travel(mut s,12) == 1 }
+    assert health_buff(s) == 12 && attack_buff(s) == 3
+    assert finish(mut s,1) == 3
+    assert travel(mut s,0) == 0
+}

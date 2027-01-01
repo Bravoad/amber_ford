@@ -1,0 +1,364 @@
+namespace amber
+
+// Shared across the WASM boundary as twelve consecutive 32-bit integers.
+// Unit order is knight, archer, wolf, stone guardian. Rows 1, 3 and 5
+// are offset half a hex to the right. Only living units block movement.
+@repr(C) @derive(Copy)
+pub struct Battle {
+    p0: i32 = 19
+    p1: i32 = 37
+    p2: i32 = 25
+    p3: i32 = 43
+    h0: i32 = 30
+    h1: i32 = 18
+    h2: i32 = 19
+    h3: i32 = 32
+    active: i32 = 0
+    round: i32 = 1
+    won: i32 = 0
+    bonus: i32 = 0
+}
+
+@export("fight_start")
+pub fn fight_start(mut b: Battle, attack_bonus: i32, life_bonus: i32) -> i32 {
+    let life = std.num.clamp(life_bonus, 0, 12)
+    b = Battle { h0: 30 + life, h1: 18 + life, bonus: std.num.clamp(attack_bonus, 0, 3) }
+    1
+}
+
+priv fn battle_pos(b: Battle, id: i32) -> i32 {
+    match id { 0 => b.p0, 1 => b.p1, 2 => b.p2, _ => b.p3 }
+}
+
+priv fn battle_hp(b: Battle, id: i32) -> i32 {
+    match id { 0 => b.h0, 1 => b.h1, 2 => b.h2, _ => b.h3 }
+}
+
+priv fn battle_unit(b: Battle, cell: i32) -> i32 {
+    if b.h0 > 0 && b.p0 == cell { return 0 }
+    if b.h1 > 0 && b.p1 == cell { return 1 }
+    if b.h2 > 0 && b.p2 == cell { return 2 }
+    if b.h3 > 0 && b.p3 == cell { return 3 }
+    -1
+}
+
+priv fn battle_stride(id: i32) -> i32 {
+    if id == 0 || id == 2 { 3 } else { 2 }
+}
+
+priv fn hex_abs(n: i32) -> i32 { if n < 0 { -n } else { n } }
+
+// Convert odd-row offset coordinates to axial coordinates.
+priv fn hex_distance(a: i32, b: i32) -> i32 {
+    let ar = a / 9
+    let br = b / 9
+    let dq = (a % 9 - ar / 2) - (b % 9 - br / 2)
+    let dr = ar - br
+    (hex_abs(dq) + hex_abs(dr) + hex_abs(dq + dr)) / 2
+}
+
+priv fn hex_neighbor(cell: i32, side: i32) -> i32 {
+    let y = cell / 9
+    let dx = match side {
+        0 => -1, 1 => 1,
+        2 | 4 => y % 2 - 1,
+        _ => y % 2,
+    }
+    let dy: i32 = match side { 0 | 1 => 0, 2 | 3 => -1, _ => 1 }
+    let x = cell % 9 + dx
+    let row = y + dy
+    if x < 0 || x >= 9 || row < 0 || row >= 7 { return -1 }
+    row * 9 + x
+}
+
+// The maximum stride is three hexes. A bounded search avoids allocating
+// a path grid for each hover query. Prune branches using straight distance.
+priv fn battle_walk(b: Battle, src: i32, dst: i32, left: i32) -> i32 {
+    if src == dst { return 0 }
+    let lower = hex_distance(src, dst)
+    if lower > left || battle_unit(b, dst) >= 0 { return 99 }
+    if lower == 1 { return 1 }
+    let best: i32 = 99
+    for side in 0..6 {
+        let next = hex_neighbor(src, side.to_i32())
+        if next < 0 || battle_unit(b, next) >= 0 { continue }
+        let steps = 1 + battle_walk(b, next, dst, left - 1)
+        if steps < best { best = steps }
+        if best == lower { break }
+    }
+    best
+}
+
+// Melee units spend one movement point striking. Archer attacks in place.
+priv fn battle_approach(b: Battle, target: i32) -> i32 {
+    let src = battle_pos(b, b.active)
+    let distance = hex_distance(src, target)
+    if b.active == 1 { return if distance <= 7 { src } else { -1 } }
+    if distance == 1 { return src }
+    let reach = battle_stride(b.active)
+    if distance > reach { return -1 }
+    let best = reach
+    let dest: i32 = -1
+    for side in 0..6 {
+        let next = hex_neighbor(target, side.to_i32())
+        if next < 0 { continue }
+        let steps = battle_walk(b, src, next, reach - 1)
+        if steps < best {
+            best = steps
+            dest = next
+        }
+    }
+    dest
+}
+
+priv fn battle_hint(b: Battle, cell: i32) -> i32 {
+    if b.won != 0 || cell < 0 || cell >= 63 || b.active < 0 || b.active > 1 { return 0 }
+    let occupant = battle_unit(b, cell)
+    if occupant >= 0 {
+        if occupant >= 2 && battle_approach(b, cell) >= 0 { return 2 }
+        return 0
+    }
+    let stride = battle_stride(b.active)
+    if battle_walk(b, battle_pos(b, b.active), cell, stride) <= stride { 1 } else { 0 }
+}
+
+@export("fight_hint")
+pub fn fight_hint(b: Battle, cell: i32) -> i32 { battle_hint(b, cell) }
+
+priv fn battle_move(mut b: Battle, cell: i32) {
+    match b.active {
+        0 => { b.p0 = cell }
+        1 => { b.p1 = cell }
+        2 => { b.p2 = cell }
+        _ => { b.p3 = cell }
+    }
+}
+
+priv fn battle_damage(b: Battle, victim: i32) -> i32 {
+    if b.active == 0 { return 8 + b.bonus }
+    if b.active == 2 { return 7 }
+    if b.active == 3 { return 9 }
+    let base: i32 = if hex_distance(b.p1, battle_pos(b, victim)) == 1 { 3 } else { 6 }
+    let armor: i32 = if victim == 3 { 2 } else { 0 }
+    base + b.bonus - armor
+}
+
+// Keep the attack tooltip consistent with armor and point-blank modifiers.
+@export("fight_preview")
+pub fn fight_preview(b: Battle, cell: i32) -> i32 {
+    if battle_hint(b, cell) != 2 { return 0 }
+    battle_damage(b, battle_unit(b, cell))
+}
+
+test "preview includes point blank and stone armor" {
+    let b = Battle { active: 1 }
+    assert fight_preview(b, b.p3) == 4
+    assert fight_preview(b, b.p2) == 6
+    assert fight_preview(b, b.p0) == 0
+    b.p3 = 38
+    assert fight_preview(b, b.p3) == 1
+}
+
+priv fn battle_strike(mut b: Battle, victim: i32, dest: i32) {
+    battle_move(mut b, dest)
+    let left = std.num.max(0, battle_hp(b, victim) - battle_damage(b, victim))
+    match victim {
+        0 => { b.h0 = left }
+        1 => { b.h1 = left }
+        2 => { b.h2 = left }
+        _ => { b.h3 = left }
+    }
+}
+
+// Prioritize a finishing blow. If no attack is possible, approach a living
+// target without stepping through other units or wasting movement on ties.
+priv fn battle_ai(mut b: Battle) {
+    let src = battle_pos(b, b.active)
+    let stride = battle_stride(b.active)
+    let chosen: i32 = -1
+    let dest = src
+    let best: i32 = 9999
+    for who in 0..2 {
+        let victim = who.to_i32()
+        let hp = battle_hp(b, victim)
+        if hp <= 0 { continue }
+        let target = battle_pos(b, victim)
+        let approach = battle_approach(b, target)
+        if approach >= 0 {
+            let finish: i32 = if hp <= battle_damage(b, victim) { 100 } else { 0 }
+            let score = hp - 1000 - finish
+            if score < best {
+                best = score
+                chosen = victim
+                dest = approach
+            }
+        } else if chosen < 0 {
+            for index in 0..63 {
+                let cell = index.to_i32()
+                let steps = battle_walk(b, src, cell, stride)
+                if steps > stride { continue }
+                let score = 100 * hex_distance(cell, target) + steps * 10 + hp / 5
+                if score < best {
+                    best = score
+                    dest = cell
+                }
+            }
+        }
+    }
+    if chosen >= 0 { battle_strike(mut b, chosen, dest) }
+    else { battle_move(mut b, dest) }
+}
+
+priv fn battle_advance(mut b: Battle) {
+    if b.h2 == 0 && b.h3 == 0 {
+        b.won = 1
+        return
+    }
+    if b.h0 == 0 && b.h1 == 0 {
+        b.won = -1
+        return
+    }
+    for i in 0..4 {
+        b.active = (b.active + 1) % 4
+        if b.active == 0 { b.round = b.round + 1 }
+        if battle_hp(b, b.active) > 0 { return }
+    }
+}
+
+@export("fight_step")
+pub fn fight_step(mut b: Battle, cell: i32) -> i32 {
+    if b.won != 0 { return 0 }
+    if b.active >= 2 {
+        if cell != -2 { return 0 }
+        battle_ai(mut b)
+    } else if cell != -1 {
+        let hint = battle_hint(b, cell)
+        if hint == 0 { return 0 }
+        if hint == 1 { battle_move(mut b, cell) }
+        else {
+            let victim = battle_unit(b, cell)
+            let approach = battle_approach(b, cell)
+            battle_strike(mut b, victim, approach)
+        }
+    }
+    battle_advance(mut b)
+    1
+}
+
+test "battle hex neighbors and blocked movement" {
+    assert hex_neighbor(0, 0) == -1
+    assert hex_neighbor(8, 1) == -1
+    assert hex_neighbor(0, 4) == -1
+    assert hex_neighbor(0, 5) == 9
+    assert hex_neighbor(9, 3) == 1
+    for index in 0..63 {
+        let cell = index.to_i32()
+        for side in 0..6 {
+            let neighbor = hex_neighbor(cell, side.to_i32())
+            if neighbor >= 0 {
+                assert neighbor < 63
+                assert hex_distance(cell, neighbor) == 1
+            }
+        }
+    }
+    let b = Battle { p0: 0, p1: 1, p2: 9 }
+    assert fight_hint(b, 1) == 0
+    assert fight_hint(b, 2) == 0
+    assert fight_hint(b, 9) == 2
+    b.h2 = 0
+    assert fight_hint(b, 2) == 1
+}
+
+test "battle reset, range, melee approach and illegal commands" {
+    let b = Battle { won: -1 }
+    assert fight_start(mut b, 7, 15) == 1
+    assert b.h0 == 42 && b.h1 == 30 && b.bonus == 3
+    assert fight_step(mut b, -2) == 0
+    assert fight_step(mut b, -3) == 0
+    assert fight_step(mut b, 63) == 0
+    assert fight_step(mut b, 25) == 0
+    assert b.active == 0 && b.round == 1 && b.won == 0
+    b.p2 = 22
+    assert fight_hint(b, 22) == 2
+    assert fight_step(mut b, 22) == 1
+    assert b.p0 == 21 && b.h2 == 8
+    b.p2 = 8
+    assert fight_hint(b, 8) == 0
+    assert fight_hint(b, 43) == 2
+    assert fight_step(mut b, 43) == 1
+    assert b.p1 == 37 && b.h3 == 25
+    assert fight_hint(b, 1) == 0
+    assert fight_step(mut b, -1) == 0
+    assert fight_step(mut b, 1) == 0
+}
+
+test "battle unprepared victory in six rounds" {
+    let b = Battle {}
+    assert fight_step(mut b, 22) == 1
+    assert fight_step(mut b, 25) == 1
+    assert fight_step(mut b, -2) == 1
+    assert fight_step(mut b, -2) == 1
+    assert b.round == 2 && b.active == 0
+    assert b.h0 == 23 && b.h2 == 13
+    let wolf = b.p2
+    assert fight_step(mut b, wolf) == 1
+    assert fight_step(mut b, wolf) == 1
+    assert b.h2 == 0 && b.active == 3
+    assert fight_step(mut b, -2) == 1
+    for turn in 0..2 {
+        let guard = b.p3
+        assert fight_step(mut b, guard) == 1
+        assert fight_step(mut b, guard) == 1
+        assert fight_step(mut b, -2) == 1
+    }
+    assert b.round == 5 && b.h3 == 8
+    assert b.active == 1 && b.h0 == 0
+    let last = b.p3
+    assert fight_step(mut b, last) == 1
+    assert fight_step(mut b, -2) == 1
+    let final_cell = b.p3
+    assert fight_step(mut b, final_cell) == 1
+    assert b.round == 6
+    assert b.won == 1 && b.h3 == 0
+    assert fight_step(mut b, -2) == 0
+}
+
+test "battle skipping turns leads to defeat" {
+    let b = Battle {}
+    for turn in 0..40 {
+        if b.won != 0 { break }
+        let cell: i32 = if b.active >= 2 { -2 } else { -1 }
+        assert fight_step(mut b, cell) == 1
+    }
+    assert b.won == -1 && b.h0 == 0 && b.h1 == 0
+    assert fight_step(mut b, -1) == 0
+}
+
+test "battle equipped victory in four rounds" {
+    let b = Battle {}
+    assert fight_start(mut b, 3, 12) == 1
+    assert fight_step(mut b, 22) == 1
+    assert fight_step(mut b, 25) == 1
+    assert fight_step(mut b, -2) == 1
+    assert fight_step(mut b, -2) == 1
+    let wolf = b.p2
+    assert fight_step(mut b, wolf) == 1
+    let guard = b.p3
+    assert fight_step(mut b, guard) == 1
+    assert fight_step(mut b, -2) == 1
+    let next = b.p3
+    assert fight_step(mut b, next) == 1
+    assert fight_step(mut b, next) == 1
+    assert fight_step(mut b, -2) == 1
+    let last = b.p3
+    assert fight_step(mut b, last) == 1
+    assert b.won == 1 && b.round == 4 && b.h0 > 0 && b.h1 > 0
+}
+
+test "battle close range and AI finishing blow" {
+    let b = Battle { p0: 20, p1: 22, p2: 21, active: 1, h0: 6 }
+    assert fight_step(mut b, 21) == 1
+    assert b.h2 == 16 && b.p1 == 22
+    assert fight_step(mut b, -2) == 1
+    assert b.h0 == 0 && b.h1 == 18 && b.p2 == 21
+}

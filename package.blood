@@ -1,0 +1,5 @@
+Package {
+    name: "amber"
+    version: "0.1.0"
+    ffi: .Some { value: Ffi { symbols: ["amber_*", "fight_*"] } }
+}

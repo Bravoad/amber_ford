@@ -80,6 +80,8 @@
  #top .ledger{position:relative;left:auto;transform:none}
  .ledger span{min-width:9cqw;font-size:2.1cqw}
  .day{font-size:2.1cqw}
+ #bottom .quest{position:relative;left:auto;bottom:auto;transform:none;width:35cqw}
+ #bottom .roster{gap:.65cqw}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}.cta.ready,.token.target:after,.shaken{animation:none}}
 #hero{transition:none}

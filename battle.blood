@@ -1,7 +1,7 @@
 namespace amber
 
-// Shared across the WASM boundary as twelve consecutive 32-bit integers.
-// Unit order is knight, archer, wolf, stone guardian. Rows 1, 3 and 5
+// The original twelve 32-bit slots stay in place; slot 12 selects the arena.
+// Unit order is knight, archer, wolf, guardian. Rows 1, 3 and 5
 // are offset half a hex to the right. Only living units block movement.
 @repr(C) @derive(Copy)
 pub struct Battle {
@@ -17,12 +17,24 @@ pub struct Battle {
     round: i32 = 1
     won: i32 = 0
     bonus: i32 = 0
+    frost: i32 = 0
 }
 
 @export("fight_start")
 pub fn fight_start(mut b: Battle, attack_bonus: i32, life_bonus: i32) -> i32 {
     let life = std.num.clamp(life_bonus, 0, 12)
     b = Battle { h0: 30 + life, h1: 18 + life, bonus: std.num.clamp(attack_bonus, 0, 3) }
+    1
+}
+
+@export("fight_north")
+pub fn fight_north(mut b: Battle, attack_bonus: i32, life_bonus: i32) -> i32 {
+    let life = std.num.clamp(life_bonus, 0, 18)
+    b = Battle {
+        p0: 28, p1: 10, p2: 33, p3: 52,
+        h0: 30 + life, h1: 18 + life, h2: 26, h3: 44,
+        bonus: std.num.clamp(attack_bonus, 0, 6), frost: 1
+    }
     1
 }
 
@@ -136,11 +148,14 @@ priv fn battle_move(mut b: Battle, cell: i32) {
 
 priv fn battle_damage(b: Battle, victim: i32) -> i32 {
     if b.active == 0 { return 8 + b.bonus }
-    if b.active == 2 { return 7 }
-    if b.active == 3 { return 9 }
+    if b.active == 2 { return 7 + b.frost }
+    if b.active == 3 { return 9 + b.frost }
     let base: i32 = if hex_distance(b.p1, battle_pos(b, victim)) == 1 { 3 } else { 6 }
-    let armor: i32 = if victim == 3 { 2 } else { 0 }
-    base + b.bonus - armor
+    let shot = base + b.bonus
+    if victim != 3 { return shot }
+    if b.frost == 0 { return shot - 2 }
+    // The wolf sustains the ice shield. Even a point-blank shot chips it.
+    if b.h2 > 0 { std.num.max(1, shot - 5) } else { shot }
 }
 
 // Keep the attack tooltip consistent with armor and point-blank modifiers.
@@ -361,4 +376,43 @@ test "battle close range and AI finishing blow" {
     assert b.h2 == 16 && b.p1 == 22
     assert fight_step(mut b, -2) == 1
     assert b.h0 == 0 && b.h1 == 18 && b.p2 == 21
+}
+
+test "northern ice shield only weakens arrows while its wolf lives" {
+    let b = Battle {}
+    assert fight_north(mut b, 3, 12) == 1
+    b.p3 = 29
+    assert fight_preview(b, 29) == 11
+    b.active = 1
+    assert fight_preview(b, 33) == 9
+    assert fight_preview(b, 29) == 4
+    assert fight_step(mut b, 29) == 1 && b.h3 == 40
+    b.active = 1
+    b.h2 = 0
+    assert fight_preview(b, 29) == 9
+    assert fight_step(mut b, 29) == 1 && b.h3 == 31
+    assert fight_north(mut b, 0, 0) == 1
+    b.active = 1
+    b.p3 = 11
+    assert fight_preview(b, 11) == 1
+    assert fight_step(mut b, 11) == 1 && b.h3 == 43
+    assert fight_start(mut b, 0, 0) == 1 && b.frost == 0 && b.h3 == 32
+}
+
+test "northern victory by focusing the wolf with either tier of equipment" {
+    for level in 1..3 {
+        let b = Battle {}
+        let tier = level.to_i32()
+        assert fight_north(mut b, 3 * tier, 6 + 6 * tier) == 1
+        assert b.frost == 1 && b.p0 == 28 && b.p1 == 10 && b.p2 == 33 && b.p3 == 52
+        assert b.h0 == 36 + 6 * tier && b.h1 == 24 + 6 * tier && b.bonus == 3 * tier
+        assert fight_step(mut b, 31) == 1
+        for turn in 0..24 {
+            if b.won != 0 { break }
+            let cell: i32 = if b.active >= 2 { -2 } else if b.h2 > 0 { b.p2 } else { b.p3 }
+            assert fight_step(mut b, cell) == 1
+        }
+        assert b.won == 1 && b.h0 > 0 && b.h1 > 0
+        assert b.round == 6 - tier
+    }
 }

@@ -27,6 +27,18 @@ button:disabled{cursor:default}
 .title,.ledger,.tools,.queue,.day{height:4.15cqw}
 .title{padding:0 1.65cqw 0 .45cqw;gap:.45cqw;font-size:1.82cqw;font-weight:bold;letter-spacing:.015em;text-shadow:0 .13cqw #000}
 .title>.ico{width:3.85cqw;height:3.85cqw}
+#levels{padding-right:1cqw;white-space:nowrap}
+.chapter-label{font:600 1.05cqw var(--body);color:#eac681;border-left:1px solid #ab8a54;padding-left:1cqw;margin-left:.6cqw}
+.chevron{width:.38em;height:.38em;border-right:.095em solid #edc680;border-bottom:.095em solid #edc680;transform:translateY(-.1em) rotate(45deg);margin:0 .2em}
+@media(max-aspect-ratio:1/1){.chapter-label{display:none}#levels{font-size:2.16cqw}}
+@media(max-aspect-ratio:4/5){#levels{font-size:3.06cqw;gap:.45cqw}#levels>.ico{width:5.7cqw;height:5.7cqw}}
+#panel .chapter-card{position:relative;padding:0;overflow:hidden;background-size:cover;background-position:center 25%;border:1px solid #ad8b4e}
+.chapter-card span{width:100%;padding:1em 1.2em;background:linear-gradient(90deg,#081819fa,#081819bd 44%,#0818190a);text-shadow:0 2px 3px #000}
+#panel .chapter-card b{font-size:1.55em;margin-top:.17em}
+#panel .chapter-card small{color:#ffdc91;font-size:.95em}
+#panel .chapter-card:hover{border-color:#fff1b1}
+@media(max-aspect-ratio:1/1){#panel .chapter-card{font-size:2.2cqw}}
+@media(max-aspect-ratio:4/5){#panel .chapter-card{font-size:3.7cqw}}
 .tools{gap:.65cqw}
 .disk{border-radius:50%;width:3.38cqw;height:3.38cqw;justify-content:center;color:#ffdd93;font-weight:bold;font-size:2cqw;text-shadow:0 .12cqw .12cqw #000}
 .disk svg{height:1.83cqw;width:1.83cqw}
@@ -70,6 +82,16 @@ button:disabled{cursor:default}
 .road{fill:none;stroke:#713d1a;stroke-width:6;stroke-linecap:round;stroke-dasharray:1 16;opacity:.72}
 .road.active{stroke:#fff9b8;opacity:1;stroke-width:9;filter:drop-shadow(0 0 3px #603009)}
 .road.beyond{stroke:#dbe4c6;opacity:.86;stroke-width:6}
+.north .road{stroke:#4a2d21;opacity:.85}
+.north .road.active{stroke:#fff497;opacity:1;filter:drop-shadow(0 0 4px #a34a08)}
+.north .road.beyond{stroke:#487294}
+#signals span{position:absolute;transform:translate(-50%,-90%);width:4.7cqw;height:5cqw;pointer-events:none}
+#signals .ico{width:100%;height:100%;filter:drop-shadow(0 0 .45cqw #ffa117) drop-shadow(0 0 1cqw #ffa117);transform-origin:50% 90%}
+@media(prefers-reduced-motion:no-preference){#signals .ico{animation:flame .78s ease-in-out alternate infinite}}
+@keyframes flame{from{transform:scale(.94,1.08) skewX(4deg)}to{transform:scale(1.05,.9) skewX(-5deg)}}
+.north .p2,.north .p3{filter:grayscale(.85) sepia(.75) hue-rotate(155deg) saturate(2.4) brightness(1.23)}
+.north .token.protected{border-color:#e1ffff;box-shadow:0 0 0 .28cqw #6bdfff,0 0 1.2cqw .55cqw #0097dd}
+.north .protected .hp{background:#06385c;border-color:#94f3ff}
 .spot,#hero,.hex,.token{position:absolute}
 .spot{margin:-2.55cqw 0 0 -2.55cqw;width:5.1cqw;height:5.1cqw;display:grid;place-items:center;z-index:1}
 .spot:hover,.spot:focus-visible{z-index:2}

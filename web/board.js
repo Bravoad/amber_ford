@@ -13,11 +13,12 @@ function setupBoard(){
       const b=army(),i=[0,1,2,3].find(v=>b[v]===n&&b[v+4]>0);
       if(i===undefined)return;
       const a=i===0?'Удар мечом':i===1?'Выстрел':i===2?'Укус':'Каменный кулак';
-      const dmg=[8+b[11],6+b[11],7,9][i];
+      const dmg=[8+b[11],6+b[11],7+b[12],9+b[12]][i];
       const prediction=w.fight_preview(B,n);
+      const shield=i===3&&b[12]&&b[6]>0?'<br>Ледяной щит · −5 от стрел':'';
       const tipText=prediction?'Ваш удар нанесёт '+prediction+' ед. урона<br>'+(prediction>=b[4+i]?'Смертельный удар':'Останется '+(b[4+i]-prediction)+' ОЗ'):
         a+' · '+dmg+' урона'+(i===3?'<br>Защита от стрел +2':'');
-      tooltip(el,units[i]+' · '+b[4+i]+' ОЗ',tipText);
+      tooltip(el,units[i]+' · '+b[4+i]+' ОЗ',tipText+shield);
     };
     board.append(el);
   }
@@ -27,21 +28,24 @@ function setupBoard(){
   }
 }
 function startBattle(){
-  epoch++;mode='fight';busy=false;w.fight_start(B,w.amber_attack(J),w.amber_health(J));
+  epoch++;mode='fight';busy=false;
+  const begin=north()?w.fight_north:w.fight_start;
+  begin(B,w.amber_attack(J),w.amber_health(J));
   renderFight();save();
 }
 function renderFight(){
   stage.classList.add('combat');
   $('#map').hidden=true;$('#arena').hidden=false;
   const b=army(),who=b[8],turn=b[9];
-  const max=[30+w.amber_health(J),18+w.amber_health(J),19,32];
-  const dmg=[8+b[11],6+b[11],7,9];
+  const max=[30+w.amber_health(J),18+w.amber_health(J),north()?26:19,north()?44:32];
+  const dmg=[8+b[11],6+b[11],7+b[12],9+b[12]];
   const icons=['swords','bow','swords','shield'];
   let queue='',canHit=false;
   for(let i=0;i<4;i++){
     const t=$('#u'+i),hp=b[4+i],alive=hp>0,target=w.fight_hint(B,b[i])===2;
     t.hidden=!alive;toHex(t,b[i]);
     t.className='token'+(i>1?' red':'')+(i===who?' turn':'')+(target?' target':'');
+    if(north()&&i===3&&b[6]>0)t.classList.add('protected');
     t.querySelector('.hp').innerHTML=hp+'<i style="width:'+100*hp/max[i]+'%"></i>';
     queue+=`<div class="queueface ${!alive?'dead':i===who?'turn':''}" title="${units[i]} · ${hp} ОЗ">${face(i)}</div>`;
   }
@@ -55,9 +59,9 @@ function renderFight(){
     el.tabIndex=v===0?-1:0;
   }
   const ai=who>1;
-  topBar.innerHTML=`<div class="title trim">${icon('swords')}Битва у ворот</div><div class="queue trim" aria-label="Порядок ходов">${queue}</div>
+  topBar.innerHTML=`<div class="title trim">${icon('swords')}${north()?'Битва у маяка':'Битва у ворот'}</div><div class="queue trim" aria-label="Порядок ходов">${queue}</div>
     <div class="row"><div class="day trim">Раунд ${turn}</div>${tools()}</div>`;
-  const sub=ai?'Противник обдумывает ход':canHit?'Ударьте по цели в красной клетке или смените позицию':'Выберите бирюзовую клетку для движения';
+  const sub=ai?'Противник обдумывает ход':north()&&b[6]>0?'Убейте волка, чтобы снять щит стража':canHit?'Ударьте по цели в красной клетке или смените позицию':'Выберите бирюзовую клетку для движения';
   bottomBar.innerHTML=`<div class="roster trim"><div class="portrait">${face(who)}</div><div class="stats">
     <b>${units[who]}</b><span class="steptext">${icon('heart')}${b[4+who]} / ${max[who]} · ${icon(icons[who])}${dmg[who]}</span></div>
     <div class="divider"></div><button class="equipment" id="retreat">${icon('flag')}Отступить</button></div>
@@ -66,7 +70,7 @@ function renderFight(){
   $('#skip').disabled=ai||!!b[10];$('#retreat').disabled=ai||!!b[10];
   click('retreat',()=>{
     if(busy||dialog)return;
-    modal('retreat','Отступить от ворот?','<p>Отряд вернётся к восточной развилке на следующий день. Обе стороны восстановят здоровье.</p><div class="actions">'+btn('cancel','Остаться','alt')+btn('leave','Отступить')+'</div>');
+    modal('retreat',north()?'Отступить от маяка?':'Отступить от ворот?','<p>Отряд вернётся к развилке на следующий день. Обе стороны восстановят здоровье.</p><div class="actions">'+btn('cancel','Остаться','alt')+btn('leave','Отступить')+'</div>');
     click('cancel',hide);click('leave',retreat);
   });
   click('skip',()=>playerTurn(-1));bindTools();
@@ -93,7 +97,9 @@ function strike(before){
 function step(n){
   const before=[...army()];
   if(!w.fight_step(B,n))return false;
-  clearTip();renderFight();strike(before);save();return true;
+  clearTip();renderFight();strike(before);save();
+  if(north()&&before[6]>0&&!army()[6]&&army()[7]>0)notify('Ледяной щит разбит');
+  return true;
 }
 async function advanceAI(){
   if(mode!=='fight'||busy||dialog)return;
@@ -121,12 +127,17 @@ function retreat(){
 function resultScreen(){
   const b=army(),victory=b[10]===1;
   if(victory&&!stats()[11]){w.amber_finish(J,1);save()}
+  const outcome=north()?'Кипет и Линн зажгли Северный маяк. Корабли снова могут войти в Белую бухту.':'Отряд Кипета поднял знамя Липового дола над Чёрной цитаделью. На севере погас маяк. Пора в путь!';
+  const score=north()&&stats()[13]?`<p>За два уровня · <b>${stats()[13]+stats()[11]} из 6 звёзд</b></p>`:'';
+  const onward=north()?btn('replay','Ещё раз','alt')+btn('fresh','Новый поход'):
+    btn('fresh','Новый поход','alt')+btn('nextLevel','К Северному маяку');
   const text=victory?
-    `${icon('laurel')}<div class="stars">${'★'.repeat(stats()[11])+'☆'.repeat(3-stats()[11])}</div><p>Отряд Кипета поднял знамя Липового дола над Чёрной цитаделью.</p><p><b>День ${stats()[1]} · Раунд ${b[9]}</b></p>
-    <div class="actions">${btn('fresh','Новый поход')}</div>`:
-    `<p>Стражи удержали ворота. Попробуйте другую тактику или вернитесь к развилке за подкреплением.</p>
+    `${icon('laurel')}<div class="stars">${'★'.repeat(stats()[11])+'☆'.repeat(3-stats()[11])}</div><p>${outcome}</p><p><b>День ${stats()[1]} · Раунд ${b[9]}</b></p>
+    ${score}<div class="actions">${onward}</div>`:
+    `<p>Стражи удержали ${north()?'маяк':'ворота'}. Попробуйте другую тактику или вернитесь к развилке за подкреплением.</p>
     <div class="actions">${btn('leave','К карте','alt')}${btn('retry','Повторить бой')}</div>`;
-  modal('result',victory?'Долина свободна!':'Отряд разбит',text,false);
+  modal('result',victory?(north()?'Маяк снова горит!':'Долина свободна!'):'Отряд разбит',text,false);
+  click('nextLevel',()=>enterMap(w.amber_north));click('replay',replayNorth);
   click('fresh',reset);click('leave',retreat);click('retry',()=>{mode='map';hide();startBattle()});
 }
 document.addEventListener('keydown',e=>{
@@ -143,6 +154,10 @@ document.addEventListener('keydown',e=>{
   }
 });
 load();
+if(north()){
+  $('#loading').classList.add('north');
+  $('#loadingTitle').textContent=chapters[1];
+}
 if(mode==='fight'){
   $('#loading').classList.add('battle');
   $('#loadingStatus').textContent='Загрузка поля боя…';

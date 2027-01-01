@@ -18,6 +18,16 @@ const {resolve}=require('node:path');
    const end=()=>click('#end');
    const buy=async n=>{await click('#forge');await click('#buy'+n);await click('#ok')};
    const cell=async n=>{await click('#cell'+n);await idle()};
+   const focusWolfThenGuardian=async()=>{
+     for(let turn=0;turn<12;turn++){
+       const b=await battleState();
+       if(b[10]!==0)break;
+       assert(b[8]<2);
+       await cell(b[6]>0?b[2]:b[3]);
+     }
+     await p.locator('#fresh').waitFor();
+     assert.equal((await battleState())[10],1);
+   };
    const ready=async()=>{
      await p.locator('#loading').waitFor({state:'hidden'});
      assert.equal(await p.locator('#stage').evaluate(el=>el.inert),false);
@@ -41,7 +51,7 @@ const {resolve}=require('node:path');
    assert(await p.locator('#loading').isVisible());
    assert.equal(await p.locator('#loadingStatus').innerText(),'Загрузка карты…');
    assert(await p.locator('#loadingProgress[role="progressbar"]').isVisible());
-   await p.locator('#loadingProgress[aria-valuenow="3"]').waitFor();
+   await p.locator('#loadingProgress[aria-valuemax="6"][aria-valuenow="5"]').waitFor();
    assert(await p.locator('#retryLoad').isHidden());
    assert(await p.locator('#stage').evaluate(el=>el.inert));
    await p.keyboard.press('Tab');
@@ -123,7 +133,7 @@ const {resolve}=require('node:path');
        ['#u0 .p0','.queueface .p0','.roster .p0'].every(s=>portrait(s)===leader) &&
        portrait('#u1 .p1')!==leader;
    }),true);
-   assert.deepEqual(await battleState(),[19,37,25,43,42,30,19,32,0,1,0,3]);
+   assert.deepEqual(await battleState(),[19,37,25,43,42,30,19,32,0,1,0,3,0]);
    await cell(22);
    const savedBattle=await battleState();
    await p.evaluate(()=>sessionStorage.setItem('qa.loader','hold'));
@@ -135,18 +145,64 @@ const {resolve}=require('node:path');
    assert.deepEqual(await battleState(),savedBattle);
    await shot('archer');
    assert.equal((await battleState())[8],1);
-   for(let round=0;round<12;round++){
-      const b=await battleState();
-      if(b[10]!==0)break;
-      assert(b[8]<2);
-      await cell(b[6]>0?b[2]:b[3]);
-   }
-   await p.locator('#fresh').waitFor();
+   await focusWolfThenGuardian();
    assert.match(await p.locator('#panel').innerText(),/Отряд Кипета/);
-   assert.equal((await battleState())[10],1);
    assert.equal((await locationState())[11],3);
    await shot('win');
+
+   // Migrate the original single-level save without losing the victory screen.
+   const victory=await locationState(), finalBattle=await battleState();
+   await p.evaluate(()=>localStorage.setItem(saveKey,JSON.stringify({
+     mode,j:[...stats()].slice(0,12),b:[...army()].slice(0,12)
+   })));
+   await p.reload();await ready();
+   assert.deepEqual(await locationState(),[...victory.slice(0,12),1,0,0]);
+   assert.deepEqual(await battleState(),[...finalBattle.slice(0,12),0]);
+   await click('#nextLevel');
+   await p.locator('#stage.north #spot1').waitFor();
+   const northStart=await locationState();
+   assert.deepEqual(northStart,[0,1,4,50,0,0,1,0,1,1,1,0,2,3,7]);
+   await p.mouse.move(10,10);
+   await shot('north');
+   await walkTo(12);
+   assert.deepEqual(await locationState(),northStart);
+   await walkTo(5);await buy(0);
+   const firstFire=await locationState();
+   assert(firstFire[6] & (1<<4));
+   assert.equal(firstFire[7],0);
+   assert.equal(firstFire[8],2);
+   await p.reload();await ready();
+   await p.locator('#stage.north #spot5').waitFor();
+   assert.deepEqual(await locationState(),firstFire);
+   await end();await walkTo(12);
+   assert.deepEqual((await locationState()).slice(0,3),[5,2,4]);
+   await walkTo(3);await walkTo(6);
+   await end();await walkTo(8);
+   const fires=await locationState();
+   assert(fires[6] & (1<<8));
+   assert.equal(fires[7],1);
+   assert.equal(fires[4],3);
+   await buy(1);await walkTo(9);
+   await end();await walkTo(11);await buy(2);await walkTo(10);
+   await end();await walkTo(10);await walkTo(12);
+   assert.deepEqual((await locationState()).slice(0,2),[12,5]);
+   assert.deepEqual((await locationState()).slice(8,11),[2,2,2]);
+   await click('#engage');
+   await p.locator('#stage.north.combat #cell31').waitFor();
+   assert.deepEqual(await battleState(),[28,10,33,52,48,36,26,44,0,1,0,6,1]);
+   await p.mouse.move(10,10);
+   await shot('ice');
+   await cell(31);
+   const iceBattle=await battleState();
+   await p.reload();await ready();
+   await p.locator('#stage.north.combat #cell33').waitFor();
+   assert.deepEqual(await battleState(),iceBattle);
+   await focusWolfThenGuardian();
+   assert.equal((await battleState())[9],4);
+   assert.deepEqual((await locationState()).slice(11,14),[3,2,3]);
+   await shot('north-win');
    await p.reload();await ready();await click('#fresh');
+   assert.equal((await locationState())[12],1);
    assert.deepEqual((await locationState()).slice(0,5),[0,1,4,50,0]);
    await walkTo(4);await walkTo(12);await end();await walkTo(12);await click('#engage');
    await click('#retreat');await click('#leave');
@@ -161,7 +217,16 @@ const {resolve}=require('node:path');
    await click('#again');await click('#fresh');
    await p.setViewportSize({width:1280,height:720});await shot('wide');
    await p.setViewportSize({width:430,height:860});await shot('portrait');
+   await click('#levels');await click('#select2');await click('#confirmLevel');
+   await p.locator('#stage.north #spot1').waitFor();
+   const directStart=await locationState();
+   assert.equal(directStart[12],2);
+   await walkTo(1);
+   assert.equal((await locationState())[0],1);
+   await click('#again');await click('#fresh');
+   assert.deepEqual(await locationState(),directStart);
+   assert(await p.locator('#stage.north #spot1').isVisible());
    assert.deepEqual(errors,[]);
-   console.log('PASS: loading, blocked input, decode failure and recovery, support on map & in battle, locked bridge, loot, forge, day income, map & battle reload, full upgrades, victory, restart, retreat, defeat and retry');
+   console.log('PASS: loading, blocked input, decode recovery, support, bridge, loot, forge, income, legacy save, northern fires, both map & battle reloads, both victories, retreat, defeat, retry, level selection and restart');
  } finally {await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1;});

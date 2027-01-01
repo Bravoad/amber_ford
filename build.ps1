@@ -26,7 +26,7 @@ try {
     $page = $page.Replace('/*LOADER*/', (Read-AmberText 'web/loader.js'))
     $page = $page.Replace('/*RULES*/', (Read-AmberText 'web/map.js') + [Environment]::NewLine + (Read-AmberText 'web/board.js'))
     $page = $page.Replace('/*WASM*/', (Read-AmberData 'game.wasm'))
-    foreach($asset in 'arena','valley','portraits','kipet'){
+    foreach($asset in 'arena','valley','north','ice','portraits','kipet'){
         $page = $page.Replace('/*'+$asset.ToUpperInvariant()+'*/','data:image/png;base64,'+(Read-AmberData "art/$asset.png"))
     }
     [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'index.html'),$page.Replace("`r`n","`n"),[Text.UTF8Encoding]::new($false))

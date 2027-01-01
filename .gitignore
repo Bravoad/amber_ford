@@ -7,3 +7,4 @@ Thumbs.db
 qa/*.png
 !qa/map.png
 !qa/forecast.png
+!qa/north.png

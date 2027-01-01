@@ -12,13 +12,15 @@ function setupBoard(){
       if(dialog||busy)return;
       const b=army(),i=[0,1,2,3].find(v=>b[v]===n&&b[v+4]>0);
       if(i===undefined)return;
-      const a=i===0?'Удар мечом':i===1?'Выстрел':i===2?'Укус':'Каменный кулак';
-      const dmg=[8+b[11],6+b[11],7+b[12],9+b[12]][i];
+      const a=i===0?'Удар мечом':i===1?allies[companion].skill:i===2?'Укус':'Каменный кулак';
+      const dmg=[8+b[11],w.fight_ally_power(companion)+b[11],7+b[12],9+b[12]][i];
       const prediction=w.fight_preview(B,n);
-      const shield=i===3&&b[12]&&b[6]>0?'<br>Ледяной щит · −5 от стрел':'';
-      const tipText=prediction?'Ваш удар нанесёт '+prediction+' ед. урона<br>'+(prediction>=b[4+i]?'Смертельный удар':'Останется '+(b[4+i]-prediction)+' ОЗ'):
-        a+' · '+dmg+' урона'+(i===3?'<br>Защита от стрел +2':'');
-      tooltip(el,units[i]+' · '+b[4+i]+' ОЗ',tipText+shield);
+      const shield=i!==3?'':!b[12]?'<br>Броня · −2 от стрел':b[6]>0?'<br>Ледяной щит · −5 от стрел':'';
+      const roots=i>1&&b[15]===i?'<br>Корни · движение недоступно':'';
+      let tipText=a+' · '+dmg+' урона';
+      if(prediction<0)tipText='Лечение · +'+(-prediction)+' ОЗ';
+      if(prediction>0)tipText='Ваш удар нанесёт '+prediction+' ед. урона<br>'+(prediction>=b[4+i]?'Смертельный удар':'Останется '+(b[4+i]-prediction)+' ОЗ');
+      tooltip(el,units[i]+' · '+b[4+i]+' ОЗ',tipText+shield+roots);
     };
     board.append(el);
   }
@@ -31,20 +33,25 @@ function startBattle(){
   epoch++;mode='fight';busy=false;
   const begin=north()?w.fight_north:w.fight_start;
   begin(B,w.amber_attack(J),w.amber_health(J));
+  w.fight_companion(B,companion);
   renderFight();save();
 }
 function renderFight(){
   stage.classList.add('combat');
   $('#map').hidden=true;$('#arena').hidden=false;
   const b=army(),who=b[8],turn=b[9];
-  const max=[30+w.amber_health(J),18+w.amber_health(J),north()?26:19,north()?44:32];
-  const dmg=[8+b[11],6+b[11],7+b[12],9+b[12]];
-  const icons=['swords','bow','swords','shield'];
-  let queue='',canHit=false;
+  const ally=allies[companion];
+  const max=[30+b[14],w.fight_ally_hp(companion)+b[14],north()?26:19,north()?44:32];
+  const dmg=[8+b[11],w.fight_ally_power(companion)+b[11],7+b[12],9+b[12]];
+  const icons=['swords',ally.icon,'swords','shield'];
+  let queue='',canHit=false,canHeal=false;
   for(let i=0;i<4;i++){
-    const t=$('#u'+i),hp=b[4+i],alive=hp>0,target=w.fight_hint(B,b[i])===2;
+    const t=$('#u'+i),hp=b[4+i],alive=hp>0,hint=w.fight_hint(B,b[i]);
+    if(i===1)t.firstElementChild.className='tokenface p1 ally'+companion;
     t.hidden=!alive;toHex(t,b[i]);
-    t.className='token'+(i>1?' red':'')+(i===who?' turn':'')+(target?' target':'');
+    t.className='token'+(i>1?' red':'')+(i===who?' turn':'')+(hint===2?' target':'');
+    if(hint===3)t.classList.add('healable');
+    if(i>1&&b[15]===i)t.classList.add('rooted');
     if(north()&&i===3&&b[6]>0)t.classList.add('protected');
     t.querySelector('.hp').innerHTML=hp+'<i style="width:'+100*hp/max[i]+'%"></i>';
     queue+=`<div class="queueface ${!alive?'dead':i===who?'turn':''}" title="${units[i]} · ${hp} ОЗ">${face(i)}</div>`;
@@ -53,19 +60,23 @@ function renderFight(){
     const el=$('#cell'+cell),v=w.fight_hint(B,cell);
     const i=[0,1,2,3].find(u=>b[u]===cell&&b[u+4]>0);
     if(v===2)canHit=true;
-    el.className='hex '+(v===2?'hit':v===1?'free':cell===b[who]?'home':'');
+    if(v===3)canHeal=true;
+    el.className='hex '+(v===3?'heal':v===2?'hit':v===1?'free':cell===b[who]?'home':'');
     el.setAttribute('aria-disabled',v===0);
-    el.setAttribute('aria-label',(v===2?'Атаковать ':v===1?'Перейти на клетку ':'Клетка ')+(i===undefined?cell+1:units[i]));
+    el.setAttribute('aria-label',(v===3?'Лечение · ':v===2?'Атаковать ':v===1?'Перейти на клетку ':'Клетка ')+(i===undefined?cell+1:units[i]));
     el.tabIndex=v===0?-1:0;
   }
   const ai=who>1;
   topBar.innerHTML=`<div class="title trim">${icon('swords')}${north()?'Битва у маяка':'Битва у ворот'}</div><div class="queue trim" aria-label="Порядок ходов">${queue}</div>
     <div class="row"><div class="day trim">Раунд ${turn}</div>${tools()}</div>`;
-  const sub=ai?'Противник обдумывает ход':north()&&b[6]>0?'Убейте волка, чтобы снять щит стража':canHit?'Ударьте по цели в красной клетке или смените позицию':'Выберите бирюзовую клетку для движения';
+  const sub=ai?(b[15]===who?'Корни удерживают врага на месте':'Противник обдумывает ход'):
+    canHeal?'Зелёный крест лечит, красная цель получает урон':
+    north()&&companion===0&&b[6]>0?'Убейте волка, чтобы снять щит стража':
+    canHit?'Ударьте по цели в красной клетке или смените позицию':'Выберите бирюзовую клетку для движения';
   bottomBar.innerHTML=`<div class="roster trim"><div class="portrait">${face(who)}</div><div class="stats">
     <b>${units[who]}</b><span class="steptext">${icon('heart')}${b[4+who]} / ${max[who]} · ${icon(icons[who])}${dmg[who]}</span></div>
     <div class="divider"></div><button class="equipment" id="retreat">${icon('flag')}Отступить</button></div>
-    <div class="quest trim">${icon(icons[who])}<div><b>${ai?'Ход противника':who===0?'Ваш ход · рыцарь':'Ваш ход · лучница'}</b><span class="sub">${sub}</span></div></div>
+    <div class="quest trim">${icon(icons[who])}<div><b>${ai?'Ход противника':who===0?'Ваш ход · рыцарь':ally.name+' · '+ally.skill}</b><span class="sub">${sub}</span></div></div>
     ${btn('skip','Пропустить ход','cta',ai?'Ход врага…':'Пропустить ход')}`;
   $('#skip').disabled=ai||!!b[10];$('#retreat').disabled=ai||!!b[10];
   click('retreat',()=>{
@@ -79,9 +90,9 @@ function strike(before){
   const b=army();
   for(let i=0;i<4;i++){
     const dmg=before[4+i]-b[4+i];
-    if(dmg<=0)continue;
-    if(!mobileMotion.matches&&before[8]===1){
-      const shot=document.createElement('i');shot.className='shot';
+    if(dmg===0)continue;
+    if(!mobileMotion.matches&&before[8]===1&&companion!==3&&i!==1){
+      const shot=document.createElement('i');shot.className='shot projectile'+companion;
       const board=$('#board'), from=$('#cell'+before[1]), target=$('#cell'+b[i]);
       const dx=target.offsetLeft-from.offsetLeft,dy=target.offsetTop-from.offsetTop;
       toHex(shot,before[1]);board.appendChild(shot);
@@ -89,9 +100,9 @@ function strike(before){
       const flight=shot.animate([{transform:'translate(0,0)'+angle},{transform:'translate('+dx+'px,'+dy+'px)'+angle}],{duration:215,easing:'ease-out'});
       flight.onfinish=()=>shot.remove();
     }
-    const label=document.createElement('b');label.className='hurt';label.innerText='−'+dmg;
+    const label=document.createElement('b');label.className=dmg<0?'hurt healed':'hurt';label.innerText=dmg<0?'+'+(-dmg):'−'+dmg;
     toHex(label,b[i]);label.onanimationend=()=>label.remove();$('#board').append(label);
-    $('#u'+i).classList.add('shaken');
+    $('#u'+i).classList.add(dmg<0?'restored':'shaken');
   }
 }
 function step(n){
@@ -127,7 +138,7 @@ function retreat(){
 function resultScreen(){
   const b=army(),victory=b[10]===1;
   if(victory&&!stats()[11]){w.amber_finish(J,1);save()}
-  const outcome=north()?'Кипет и Линн зажгли Северный маяк. Корабли снова могут войти в Белую бухту.':'Отряд Кипета поднял знамя Липового дола над Чёрной цитаделью. На севере погас маяк. Пора в путь!';
+  const outcome=north()?`Кипет и ${units[1]} зажгли Северный маяк. Корабли снова могут войти в Белую бухту.`:'Отряд Кипета поднял знамя Липового дола над Чёрной цитаделью. На севере погас маяк. Пора в путь!';
   const score=north()&&stats()[13]?`<p>За два уровня · <b>${stats()[13]+stats()[11]} из 6 звёзд</b></p>`:'';
   const onward=north()?btn('replay','Ещё раз','alt')+btn('fresh','Новый поход'):
     btn('fresh','Новый поход','alt')+btn('nextLevel','К Северному маяку');

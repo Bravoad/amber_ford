@@ -52,6 +52,7 @@ function icon(name) {
               line('M21 3 35 6 43 20 32 39 16 45', '#ffbc55',1.2) +
               spark(13,15,7) + spark(32,26,3);
         break;
+    case 'sunheal':
     case 'sun': {
         const ray = p(gold,'M19 13 24 1 29 13Z','#764020',1.3) +
                     p(light,'M19 13 24 1 24 12Z');
@@ -60,6 +61,11 @@ function icon(name) {
                p('#ffca2a','M23 11A12 12 0 1 1 22.99 11Z') +
                p('#fff196','M13 25Q13 11 26 12L33 17 24 17 18 19Z') +
                line('M30 33Q38 28 35 20','#ffeb6a',1.5) + spark(19,18,4);
+        if(name==='sunheal'){
+            art += p('#159994','M19 9H29V19H39V29H29V39H19V29H9V19H19Z','#224340',2.2) +
+                   p('#77ffe1','M19 9H29L26 12V19H39L36 26H26V36L19 39V29H9V19H19Z') +
+                   p('#ecfff3','M19 9H29L26 12H22V22H12L9 19H19Z') + spark(24,24,5);
+        }
         break;
     }
     case 'moon':
@@ -91,6 +97,27 @@ function icon(name) {
               p(gold,'M24 12 27 20 34 22 27 25 24 35 21 25 14 22 21 20Z','#623823',1) +
               p('#fff7ab','M24 12 24 22 14 22 21 20Z M24 22 34 22 27 25 24 35Z') +
               spark(8,10,4);
+        break;
+    case 'axe': {
+        const blade = p('#91b4ca','M23 11Q13 13 8 8Q0 21 9 32Q13 22 23 21Z',ink,2.1) +
+                      p('#e0f6ff','M8 8Q0 21 9 32L12 27Q6 19 11 11Z') +
+                      p('#475a75','M11 21 21 15 21 21Q15 22 12 27Z');
+        art = group('rotate(38 24 24)',
+            p('#b42c22','M21 5H27V45H21Z',ink,2.4) +
+            line('M22 23V43','#ff8050',1.8) + line('M21 29 27 32M21 35 27 38',ink,2) +
+            blade + mirror(blade) +
+            p(gold,'M19 11H29V22H19Z M20 42H28V46H20Z',bronze,1.6) +
+            p(light,'M19 11H29L24 17 19 22Z') + spark(8,15,4));
+        break;
+    }
+    case 'roots':
+        art = p('#7d3fba','M24 2 37 15 34 31 24 43 12 30 11 15Z',ink,2.4) +
+              p('#ebacff','M24 2 37 15 28 12 19 14 12 26 11 15Z') +
+              p('#bc70ff','M24 2 19 14 28 12Z M19 14 28 12 30 24 24 37 17 25Z') +
+              p('#51218a','M37 15 34 31 24 43 30 24Z') +
+              p('#8cdd30','M10 45Q10 32 25 29T42 14Q46 30 28 34T18 45Z M13 37Q1 35 2 20Q15 23 13 37Z M26 36Q39 29 44 38Q35 45 26 36Z','#183a25',1.9) +
+              line('M14 39Q16 33 26 31T40 23M5 25 10 32M30 36 39 37','#e0ff88',1.8) +
+              spark(19,13,6);
         break;
     case 'hammer':
         art = p('#994b2b','M28 10 36 16 12 45 6 44 4 39Z',ink,2.3) +

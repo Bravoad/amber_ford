@@ -1,12 +1,12 @@
 'use strict';
-const units=['Кипет','Линн','Пепельный волк','Каменный страж'];
+const units=['Кипет',allies[0].name,'Пепельный волк','Каменный страж'];
 const chapters=['Янтарный брод','Северный маяк'];
 // A single WASM instance owns the rules. Pass pointers to Journey and Battle.
 // Keeping one small allocation also makes partial saved battles reproducible.
 const w=new WebAssembly.Instance(new WebAssembly.Module(Uint8Array.from(atob(binary),c=>c.charCodeAt(0)))).exports;
 w.__wasm_call_ctors();
 const J=w.blood_alloc(128,16), B=J+64;
-const stats=()=>new Int32Array(w.memory.buffer,J,15), army=()=>new Int32Array(w.memory.buffer,B,13);
+const stats=()=>new Int32Array(w.memory.buffer,J,15), army=()=>new Int32Array(w.memory.buffer,B,16);
 const north=()=>stats()[12]===2;
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const stage=$('#stage'),topBar=$('#top'),bottomBar=$('#bottom'),overlay=$('#overlay'),panel=$('#panel'),hero=$('#hero'),tip=$('#tip');
@@ -15,7 +15,7 @@ const mobileMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let mode='map',busy=false,dialog='',priorFocus=null,epoch=0;
 const saveKey='amber-ford-v1:'+location.pathname;
 function save(){
-  try{localStorage.setItem(saveKey,JSON.stringify({j:[...stats()],b:[...army()],mode}))}catch{}
+  try{localStorage.setItem(saveKey,JSON.stringify({j:[...stats()],b:[...army()],mode,companion}))}catch{}
 }
 function load(){
   w.amber_init(J);army().fill(0);
@@ -24,13 +24,20 @@ function load(){
     if(!d||!['map','fight'].includes(d.mode)||!Array.isArray(d.j)||!Array.isArray(d.b))return;
     // The original save contains one chapter and twelve integers per struct.
     if(d.j.length===12&&d.b.length===12){d.j.push(1,0,0);d.b.push(0)}
+    const legacy=d.b.length===13;
+    if(legacy)d.b.push(0,0,0);
+    const choice=d.mode==='fight'?d.b[13]:d.companion??0;
+    if(!Number.isInteger(choice)||choice<0||choice>=allies.length)return;
     if(d.j.length!==stats().length||d.b.length!==army().length||![1,2].includes(d.j[12]))return;
     if(d.j[13]<0||d.j[13]>3||d.j[14]<0||d.j[14]>7||d.j[11]<0||d.j[11]>3)return;
     if(d.j.slice(8,11).some(v=>v<0||v>d.j[12]))return;
     if(d.mode==='fight'&&d.b[12]!==d.j[12]-1)return;
     if(![...d.j,...d.b].every(Number.isInteger)||d.j[0]<0||d.j[0]>12||d.j[1]<1||d.j[1]>99999||d.j[2]<0||d.j[2]>4||d.b[8]<0||d.b[8]>3)return;
     if(d.mode==='fight'&&(d.j[0]!==12||d.b.slice(0,4).some(v=>v<0||v>=63)))return;
+    if(![0,2,3].includes(d.b[15])||d.b[14]<0||d.b[14]>18)return;
     stats().set(d.j);army().set(d.b);mode=d.mode;
+    if(legacy&&mode==='fight')army()[14]=w.amber_health(J);
+    selectAlly(choice);
   }catch{}
 }
 function notify(text){
@@ -68,6 +75,7 @@ function modal(name,title,content,closable=true){
   const target=panel.querySelector('.cta:not(:disabled), .action:not(:disabled)')||panel.querySelector('button');target?.focus({preventScroll:true});
 }
 function hide(){
+  if(dialog==='party'&&partyFromGate){encounter();return}
   dialog='';overlay.hidden=true;panel.replaceChildren();
   if(priorFocus?.isConnected)priorFocus.focus({preventScroll:true});
   if(mode==='fight'&&!busy&&army()[8]>1&&!army()[10])advanceAI();
@@ -87,20 +95,12 @@ function support(){
 }
 function help(){
   if(busy||dialog)return;
-  if(north()){
-    const text=mode==='map'?
-      `<p class="left">Зажгите два сигнальных огня, чтобы открыть путь к маяку. Выберите жаровню на карте. На каждую нужно <b>2 единицы древесины</b>. На день даётся четыре шага.</p>
-       <p class="left">Походная кузница позволяет дважды улучшить каждую вещь. Чтобы усилить броню, сначала зажгите оба огня. Загляните на рынок за золотом и к горячему источнику за здоровьем.</p>
-       <p>Освободите маяк за <b>5 дней</b>, чтобы получить три звезды.</p>`:
-      `<p class="left">Пока жив полярный волк, ледяной щит стража поглощает до <b>5 единиц урона от стрел</b>. Меч Кипета пробивает щит. Убейте волка, чтобы снять защиту.</p>
-       <p class="left">Кипет проходит до трёх клеток, последний шаг можно потратить на удар. Линн перемещается на две клетки или стреляет на семь. Вплотную её урон снижается на три.</p>`;
-    modal('help',mode==='map'?'Два огня на берегу':'Битва у маяка',text+'<div class="actions">'+btn('ok','Понятно')+'</div>');
-    click('ok',hide);return;
-  }
-  const chapter=mode==='map'?
-   `<p class="left"><b>Рыцарь ${units[0]}</b> ведёт отряд к Чёрной цитадели. Нажмите на значок, чтобы пройти по дороге и забрать находку. Каждая точка пути стоит одно очко хода. На день даётся четыре очка.</p><p class="left">Соберите обе связки брёвен слева от реки. Ремонт моста обойдётся в 4 единицы древесины. Выберите мост или точку за рекой, чтобы отремонтировать его по пути.</p><p class="left">Посетите мельницу ради ежедневного дохода. Кнопка «Кузница» открывает улучшения. Захватите крепость за 4 дня, чтобы получить три звезды.</p>`:
-   `<p class="left">Первым ходит <b>${units[0]}</b>, затем ${units[1]}, волк и страж. Порядок показан наверху. Выберите бирюзовую клетку для движения или красную цель для удара.</p><p class="left">${units[0]} ходит на 3 клетки. Удар занимает последний шаг. ${units[1]} ходит на 2 клетки или стреляет на 7. Вплотную её выстрел слабее на 3. Броня стража поглощает 2 единицы урона от стрел.</p><p class="left">Для победы одолейте обоих противников. Отступление возвращает к развилке и отнимает один день.</p>`;
-  modal('help',mode==='map'?'Поход к цитадели':'Правила боя',chapter+'<div class="under">Пробел — '+(mode==='map'?'завершить день':'пропустить ход')+' · Esc — закрыть окно</div><div class="actions">'+btn('ok','Понятно')+'</div>');
+  const title=mode==='fight'?'Правила боя':north()?'Два огня на берегу':'Поход к цитадели';
+  const mapHelp=north()?
+    '<p class="left">Чтобы открыть путь к маяку, посетите обе жаровни. На каждый сигнальный огонь нужно <b>2 единицы древесины</b>. На день даётся четыре шага.</p><p class="left">В кузнице можно дважды улучшить каждую вещь. Чтобы усилить броню, сначала зажгите оба огня. На рынке можно получить золото, а у горячего источника — здоровье. За победу в первые <b>5 дней</b> получите три звезды.</p>':
+    '<p class="left">Кипет ведёт отряд к Чёрной цитадели. Нажмите на точку, чтобы пройти к ней по дороге и забрать находки. Каждый переход стоит один шаг из четырёх за день.</p><p class="left">Соберите обе связки брёвен слева от реки. Для ремонта моста нужно 4 единицы древесины. Посетите мельницу ради ежедневного дохода и загляните в кузницу за улучшениями. Возьмите крепость за <b>4 дня</b>, чтобы получить три звезды.</p>';
+  const content=mode==='fight'?battleHelp():mapHelp+'<p class="left">Откройте <b>«Отряд»</b>, чтобы выбрать, кто будет сражаться вместе с Кипетом.</p>';
+  modal('help',title,content+'<div class="under">Пробел — '+(mode==='map'?'завершить день':'пропустить ход')+' · Esc — закрыть окно</div><div class="actions">'+btn('ok','Понятно')+'</div>');
   click('ok',hide);
 }
 function restart(){
@@ -127,7 +127,7 @@ function enterMap(begin){
   epoch++;busy=false;mode='map';hide();army().fill(0);setupMap();
   hero.style.transition='none';renderMap();void hero.offsetWidth;hero.style.transition='';save();
 }
-function face(i){return `<div class="tokenface p${i}"></div>`}
+function face(i){return i===1?allyFace(companion):`<div class="tokenface p${i}"></div>`}
 const valleySites=[
  [318,687,'Липовый дол','flag','Дом отряда'],
  [413,554,'Дровосек','wood','+2 древесины','+2'],
@@ -246,10 +246,10 @@ function renderMap(){
   const ready=(sword<level&&gold>=150)||(armor<level&&bridge&&wood>=3)||(rune<level&&crystal>=3);
   bottomBar.innerHTML=`<div class="roster trim"><div class="portrait">${face(0)}</div><div class="stats"><b>${units[0]}</b>
     <span class="steptext">${icon('boot')}<span class="pips">${[0,1,2,3].map(i=>'<i class="'+(moves>i?'lit':'')+'"></i>').join('')}</span>${moves} / 4</span></div>${sep}
-    <button class="equipment ${ready?'ready':''}" id="forge">${icon('hammer')}Кузница</button></div>
+    ${partyButton()}<button class="equipment ${ready?'ready':''}" id="forge">${icon('hammer')}Кузница</button></div>
     <div class="quest trim">${icon(symbol)}<div><b>${progress}</b><span class="sub">${sub}</span></div></div>
     ${btn('end','Завершить день',moves?'cta':'cta ready',icon('moon')+'Завершить день')}`;
-  click('levels',chooseLevel);click('end',endDay);click('forge',forge);bindTools();
+  click('levels',chooseLevel);click('end',endDay);click('party',chooseAlly);click('forge',forge);bindTools();
   if(pos===12){
     const q=$('.quest');q.classList.add('gate');q.tabIndex=0;q.setAttribute('role','button');
     q.onclick=()=>{if(!dialog&&!busy)encounter()};
@@ -309,10 +309,13 @@ function forge(){
   click('ok',hide);
 }
 function encounter(){
-  const intro=north()?'Полярный волк поддерживает щит ледяного стража. Победите волка, чтобы стрелы Линн наносили стражу полный урон.':'Кипет и Линн добрались до ворот. Победите пепельного волка и каменного стража, чтобы освободить долину.';
+  const intro=north()?'Полярный волк защищает ледяного стража от стрел. Магия и удары в ближнем бою пробивают щит.':'У ворот вас ждут пепельный волк и каменный страж. Победите обоих, чтобы освободить долину.';
   modal('encounter',north()?'Северный маяк':'Ворота цитадели',`<div class="badge"><div class="foe">${face(2)}</div><div class="foe">${face(3)}</div></div>
     <p>${intro}</p>
+    <button type="button" class="action" id="switchAlly" aria-haspopup="dialog">
+      <span class="ally-mini">${face(1)}</span><span><b>${units[1]}</b><small>${allies[companion].role} · ${allies[companion].skill}</small></span><span class="price">Сменить</span>
+    </button>
     <p><b>Усиления отряда</b> · +${w.amber_attack(J)} к урону, +${w.amber_health(J)} к здоровью</p>
     <div class="actions">${btn('cancel','К карте','alt')}${btn('engage','В бой!','cta',icon('swords')+'В бой!')}</div>`);
-  click('cancel',hide);click('engage',()=>{hide();startBattle()});
+  click('switchAlly',chooseAlly);click('cancel',hide);click('engage',()=>{hide();startBattle()});
 }

@@ -20,13 +20,14 @@ try {
     function Read-AmberData([string]$name) {
         return [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $PSScriptRoot $name)))
     }
-    $styles = 'style','board','loader' | ForEach-Object { Read-AmberText "web/$_.css" }
+    $styles = 'style','board','party','loader' | ForEach-Object { Read-AmberText "web/$_.css" }
     $page = (Read-AmberText 'web/layout.html').Replace('/*THEME*/', ($styles -join "`n"))
     $page = $page.Replace('/*ICONS*/', (Read-AmberText 'web/icons.js'))
     $page = $page.Replace('/*LOADER*/', (Read-AmberText 'web/loader.js'))
-    $page = $page.Replace('/*RULES*/', (Read-AmberText 'web/map.js') + [Environment]::NewLine + (Read-AmberText 'web/board.js'))
+    $scripts = 'party','map','board' | ForEach-Object { Read-AmberText "web/$_.js" }
+    $page = $page.Replace('/*RULES*/', ($scripts -join "`n"))
     $page = $page.Replace('/*WASM*/', (Read-AmberData 'game.wasm'))
-    foreach($asset in 'arena','valley','north','ice','portraits','kipet'){
+    foreach($asset in 'arena','valley','north','ice','portraits','kipet','allies'){
         $page = $page.Replace('/*'+$asset.ToUpperInvariant()+'*/','data:image/png;base64,'+(Read-AmberData "art/$asset.png"))
     }
     [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'index.html'),$page.Replace("`r`n","`n"),[Text.UTF8Encoding]::new($false))

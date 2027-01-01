@@ -1,7 +1,7 @@
 namespace amber
 
-// The original twelve 32-bit slots stay in place; slot 12 selects the arena.
-// Unit order is knight, archer, wolf, guardian. Rows 1, 3 and 5
+// The first thirteen slots retain the existing save layout. Total: 16 i32.
+// Unit order is knight, companion, wolf, guardian. Rows 1, 3 and 5
 // are offset half a hex to the right. Only living units block movement.
 @repr(C) @derive(Copy)
 pub struct Battle {
@@ -18,12 +18,45 @@ pub struct Battle {
     won: i32 = 0
     bonus: i32 = 0
     frost: i32 = 0
+    companion: i32 = 0
+    life: i32 = 0
+    root: i32 = 0
 }
+
+// Shared by the roster, the battle HUD and the combat rules.
+// Companion ids: 0 archer, 1 fire mage, 2 priestess, 3 warrior, 4 elf mage.
+priv fn ally_hp(id: i32) -> i32 {
+    match id { 0 | 4 => 18, 1 => 16, 2 => 21, 3 => 28, _ => 0 }
+}
+
+priv fn ally_power(id: i32) -> i32 {
+    match id { 0 => 6, 1 => 7, 2 | 4 => 5, 3 => 10, _ => 0 }
+}
+
+priv fn ally_range(id: i32) -> i32 {
+    match id { 0 => 7, 1 | 2 | 4 => 6, 3 => 1, _ => 0 }
+}
+
+priv fn ally_stride(id: i32) -> i32 {
+    match id { 0 | 1 | 2 | 4 => 2, 3 => 3, _ => 0 }
+}
+
+@export("fight_ally_hp")
+pub fn roster_hp(id: i32) -> i32 { ally_hp(id) }
+
+@export("fight_ally_power")
+pub fn roster_power(id: i32) -> i32 { ally_power(id) }
+
+@export("fight_ally_range")
+pub fn roster_range(id: i32) -> i32 { ally_range(id) }
+
+@export("fight_ally_stride")
+pub fn roster_stride(id: i32) -> i32 { ally_stride(id) }
 
 @export("fight_start")
 pub fn fight_start(mut b: Battle, attack_bonus: i32, life_bonus: i32) -> i32 {
     let life = std.num.clamp(life_bonus, 0, 12)
-    b = Battle { h0: 30 + life, h1: 18 + life, bonus: std.num.clamp(attack_bonus, 0, 3) }
+    b = Battle { h0: 30 + life, h1: ally_hp(0) + life, bonus: std.num.clamp(attack_bonus, 0, 3), life: life }
     1
 }
 
@@ -32,9 +65,18 @@ pub fn fight_north(mut b: Battle, attack_bonus: i32, life_bonus: i32) -> i32 {
     let life = std.num.clamp(life_bonus, 0, 18)
     b = Battle {
         p0: 28, p1: 10, p2: 33, p3: 52,
-        h0: 30 + life, h1: 18 + life, h2: 26, h3: 44,
-        bonus: std.num.clamp(attack_bonus, 0, 6), frost: 1
+        h0: 30 + life, h1: ally_hp(0) + life, h2: 26, h3: 44,
+        bonus: std.num.clamp(attack_bonus, 0, 6), frost: 1, life: life
     }
+    1
+}
+
+@export("fight_companion")
+pub fn fight_companion(mut b: Battle, id: i32) -> i32 {
+    let hp = ally_hp(id)
+    if hp == 0 || b.round != 1 || b.active != 0 || b.won != 0 { return 0 }
+    b.companion = id
+    b.h1 = hp + b.life
     1
 }
 
@@ -54,8 +96,10 @@ priv fn battle_unit(b: Battle, cell: i32) -> i32 {
     -1
 }
 
-priv fn battle_stride(id: i32) -> i32 {
-    if id == 0 || id == 2 { 3 } else { 2 }
+priv fn battle_stride(b: Battle) -> i32 {
+    if b.active == 1 { return ally_stride(b.companion) }
+    if b.active >= 2 && b.root == b.active { return 0 }
+    if b.active == 3 { 2 } else { 3 }
 }
 
 priv fn hex_abs(n: i32) -> i32 { if n < 0 { -n } else { n } }
@@ -101,13 +145,15 @@ priv fn battle_walk(b: Battle, src: i32, dst: i32, left: i32) -> i32 {
     best
 }
 
-// Melee units spend one movement point striking. Archer attacks in place.
+// Melee units spend one movement point striking. Ranged units stay in place.
 priv fn battle_approach(b: Battle, target: i32) -> i32 {
     let src = battle_pos(b, b.active)
     let distance = hex_distance(src, target)
-    if b.active == 1 { return if distance <= 7 { src } else { -1 } }
+    if b.active == 1 && b.companion != 3 {
+        return if distance <= ally_range(b.companion) { src } else { -1 }
+    }
     if distance == 1 { return src }
-    let reach = battle_stride(b.active)
+    let reach = battle_stride(b)
     if distance > reach { return -1 }
     let best = reach
     let dest: i32 = -1
@@ -123,14 +169,23 @@ priv fn battle_approach(b: Battle, target: i32) -> i32 {
     dest
 }
 
+priv fn battle_heal(b: Battle, id: i32) -> i32 {
+    if b.active != 1 || b.companion != 2 || id < 0 || id > 1 { return 0 }
+    let hp = battle_hp(b, id)
+    if hp <= 0 || hex_distance(b.p1, battle_pos(b, id)) > 5 { return 0 }
+    let base: i32 = if id == 0 { 30 } else { ally_hp(b.companion) }
+    std.num.clamp(base + b.life - hp, 0, 9)
+}
+
 priv fn battle_hint(b: Battle, cell: i32) -> i32 {
     if b.won != 0 || cell < 0 || cell >= 63 || b.active < 0 || b.active > 1 { return 0 }
     let occupant = battle_unit(b, cell)
     if occupant >= 0 {
         if occupant >= 2 && battle_approach(b, cell) >= 0 { return 2 }
+        if battle_heal(b, occupant) > 0 { return 3 }
         return 0
     }
-    let stride = battle_stride(b.active)
+    let stride = battle_stride(b)
     if battle_walk(b, battle_pos(b, b.active), cell, stride) <= stride { 1 } else { 0 }
 }
 
@@ -150,19 +205,23 @@ priv fn battle_damage(b: Battle, victim: i32) -> i32 {
     if b.active == 0 { return 8 + b.bonus }
     if b.active == 2 { return 7 + b.frost }
     if b.active == 3 { return 9 + b.frost }
-    let base: i32 = if hex_distance(b.p1, battle_pos(b, victim)) == 1 { 3 } else { 6 }
-    let shot = base + b.bonus
+    let power = ally_power(b.companion) + b.bonus
+    if b.companion != 0 { return power }
+    let shot = if hex_distance(b.p1, battle_pos(b, victim)) == 1 { power - 3 } else { power }
     if victim != 3 { return shot }
     if b.frost == 0 { return shot - 2 }
     // The wolf sustains the ice shield. Even a point-blank shot chips it.
     if b.h2 > 0 { std.num.max(1, shot - 5) } else { shot }
 }
 
-// Keep the attack tooltip consistent with armor and point-blank modifiers.
+// Positive values deal damage, negative values restore the exact missing HP.
 @export("fight_preview")
 pub fn fight_preview(b: Battle, cell: i32) -> i32 {
-    if battle_hint(b, cell) != 2 { return 0 }
-    battle_damage(b, battle_unit(b, cell))
+    match battle_hint(b, cell) {
+        2 => battle_damage(b, battle_unit(b, cell)),
+        3 => -battle_heal(b, battle_unit(b, cell)),
+        _ => 0,
+    }
 }
 
 test "preview includes point blank and stone armor" {
@@ -177,6 +236,7 @@ test "preview includes point blank and stone armor" {
 priv fn battle_strike(mut b: Battle, victim: i32, dest: i32) {
     battle_move(mut b, dest)
     let left = std.num.max(0, battle_hp(b, victim) - battle_damage(b, victim))
+    if b.active == 1 && b.companion == 4 && left > 0 { b.root = victim }
     match victim {
         0 => { b.h0 = left }
         1 => { b.h1 = left }
@@ -189,7 +249,7 @@ priv fn battle_strike(mut b: Battle, victim: i32, dest: i32) {
 // target without stepping through other units or wasting movement on ties.
 priv fn battle_ai(mut b: Battle) {
     let src = battle_pos(b, b.active)
-    let stride = battle_stride(b.active)
+    let stride = battle_stride(b)
     let chosen: i32 = -1
     let dest = src
     let best: i32 = 9999
@@ -207,7 +267,7 @@ priv fn battle_ai(mut b: Battle) {
                 chosen = victim
                 dest = approach
             }
-        } else if chosen < 0 {
+        } else if chosen < 0 && stride > 0 {
             for index in 0..63 {
                 let cell = index.to_i32()
                 let steps = battle_walk(b, src, cell, stride)
@@ -222,6 +282,7 @@ priv fn battle_ai(mut b: Battle) {
     }
     if chosen >= 0 { battle_strike(mut b, chosen, dest) }
     else { battle_move(mut b, dest) }
+    if b.root == b.active { b.root = 0 }
 }
 
 priv fn battle_advance(mut b: Battle) {
@@ -250,6 +311,12 @@ pub fn fight_step(mut b: Battle, cell: i32) -> i32 {
         let hint = battle_hint(b, cell)
         if hint == 0 { return 0 }
         if hint == 1 { battle_move(mut b, cell) }
+        else if hint == 3 {
+            let patient = battle_unit(b, cell)
+            let amount = battle_heal(b, patient)
+            if patient == 0 { b.h0 = b.h0 + amount }
+            else { b.h1 = b.h1 + amount }
+        }
         else {
             let victim = battle_unit(b, cell)
             let approach = battle_approach(b, cell)
@@ -258,6 +325,96 @@ pub fn fight_step(mut b: Battle, cell: i32) -> i32 {
     }
     battle_advance(mut b)
     1
+}
+
+test "party selection sets stats on either battlefield and locks at first move" {
+    let b = Battle {}
+    for zone in 0..2 {
+        for id in 0..5 {
+            let ally = id.to_i32()
+            if zone == 0 { assert fight_start(mut b, 3, 12) == 1 }
+            else { assert fight_north(mut b, 3, 12) == 1 }
+            assert fight_companion(mut b, 5) == 0
+            assert fight_companion(mut b, ally) == 1
+            assert b.companion == ally && b.h1 == roster_hp(ally) + 12
+            assert fight_step(mut b, -1) == 1
+            assert fight_companion(mut b, 0) == 0
+            assert battle_stride(b) == roster_stride(ally)
+            assert roster_range(ally) >= 1 && roster_power(ally) >= 5
+        }
+    }
+}
+
+test "fire mage bypasses both shields and point blank penalty" {
+    let b = Battle { active: 1, companion: 1, bonus: 2, p3: 38 }
+    assert fight_preview(b, b.p3) == 9
+    b.frost = 1
+    assert fight_preview(b, b.p3) == 9
+    assert fight_step(mut b, 38) == 1
+    assert b.h3 == 23 && b.p1 == 37
+}
+
+test "priestess heals only a wounded living ally within five hexes" {
+    let b = Battle { active: 1, companion: 2, life: 6, h1: 27, h0: 19 }
+    assert fight_hint(b, b.p1) == 0
+    assert fight_hint(b, b.p0) == 3 && fight_preview(b, b.p0) == -9
+    assert fight_step(mut b, 19) == 1 && b.h0 == 28 && b.active == 2
+    b.active = 1
+    b.h1 = 25
+    assert fight_preview(b, b.p1) == -2
+    assert fight_step(mut b, 37) == 1 && b.h1 == 27
+    b.active = 1
+    b.p0 = 8
+    assert fight_hint(b, 8) == 0
+    b.p0 = 19
+    b.h0 = 0
+    assert fight_hint(b, 19) != 3 && fight_preview(b, 19) == 0
+    assert fight_preview(b, b.p3) == 5
+}
+
+test "warrior approaches to strike with the axe" {
+    let b = Battle { active: 1, companion: 3, bonus: 3 }
+    assert fight_hint(b, 43) == 0
+    b.p3 = 40
+    assert fight_preview(b, 40) == 13
+    assert fight_step(mut b, 40) == 1
+    assert b.h3 == 19 && b.p1 == 39
+}
+
+test "roots block one enemy move but permit a neighboring strike" {
+    let b = Battle { active: 1, companion: 4, p2: 41 }
+    assert fight_step(mut b, 41) == 1 && b.root == 2
+    assert fight_step(mut b, -2) == 1
+    assert b.p2 == 41 && b.root == 0 && b.h1 == 18
+    b.p2 = 38
+    b.active = 1
+    assert fight_step(mut b, 38) == 1 && b.root == 2
+    assert fight_step(mut b, -2) == 1
+    assert b.p2 == 38 && b.h1 == 11 && b.root == 0
+}
+
+test "all five companions can win both battles with first tier equipment" {
+    for zone in 0..2 {
+        for id in 0..5 {
+            let b = Battle {}
+            if zone == 0 { assert fight_start(mut b, 3, 12) == 1 }
+            else { assert fight_north(mut b, 3, 12) == 1 }
+            assert fight_companion(mut b, id.to_i32()) == 1
+            let lead: i32 = if zone == 0 { 22 } else { 31 }
+            assert fight_step(mut b, lead) == 1
+            // Advance the warrior or attack the first enemy in reach.
+            if id == 3 {
+                let flank: i32 = if zone == 0 { 21 } else { 13 }
+                assert fight_step(mut b, flank) == 1
+            }
+            for _ in 0..32 {
+                if b.won != 0 { break }
+                let target = if b.active >= 2 { -2 } else if b.h2 > 0 && battle_hint(b, b.p2) == 2 { b.p2 } else { b.p3 }
+                assert fight_step(mut b, target) == 1
+            }
+            assert b.won == 1
+        }
+    }
 }
 
 test "battle hex neighbors and blocked movement" {

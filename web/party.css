@@ -1,0 +1,85 @@
+/* The five companions share one three-column, two-row portrait sheet. */
+.tokenface.p1{background-size:306% 204%}
+.ally0{background-position:0 0}
+.ally1{background-position:50% 0}
+.ally2{background-position:100% 0}
+.ally3{background-position:0 100%}
+.ally4{background-position:50% 100%}
+.ally-mini,.ally-photo{
+  display:block;flex-shrink:0;aspect-ratio:1;border-radius:50%;
+  padding:.15em;background:linear-gradient(145deg,#fff1ad,#945419 50%,#ffdb77);
+  box-shadow:0 0 0 1px #271908,0 .18em .38em #0008
+}
+.ally-mini{width:2.7cqw}
+#switchAlly .ally-mini{width:4cqw}
+#stage:not(.combat) .roster{gap:.65cqw;padding-right:.8cqw}
+#stage:not(.combat) .stats{width:9.55cqw}
+#stage:not(.combat) .steptext .ico{display:none}
+#panel:has(.party){width:62cqw;padding:1.9cqw 2.4cqw}
+.party{font-size:1.33cqw}
+.ally-list{display:flex;justify-content:center;gap:.45em}
+.ally-option{width:19%;padding:.48em .1em .62em;color:#e3ddc4;border:1px solid transparent;border-radius:.38em}
+.ally-photo{width:86%;margin:0 auto .58em}
+.ally-option[aria-pressed=true]{
+  background:linear-gradient(#52412c55,#8c601c63);color:#ffe49e;border-color:#e8bc69;
+  box-shadow:inset 0 0 .25em #e2a64955
+}
+.ally-option[aria-pressed=true] .ally-photo{box-shadow:0 0 0 .07em #ffe18f,0 0 1em #ffa92e80}
+.ally-option:hover{background-color:#ffffff0b}
+#dossier{border-top:1px solid #977545;margin-top:1em;padding-top:.85em}
+.skill,.attributes,.attributes span{display:flex;align-items:center;justify-content:center}
+.skill{gap:.55em;color:#ffdd91;font-size:1.2em}
+.skill span{padding-left:.8em;border-left:1px solid #987649;color:#d4dbc9;font:.73em var(--body)}
+.skill .ico{width:1.5em;height:1.5em}
+.attributes{margin:.65em 0;gap:1.4em;font:.9em var(--body);color:#d4dece}
+.attributes span{gap:.35em}
+.attributes .ico{width:1.45em;height:1.45em}
+.attributes b{color:#ffe6a5}
+#panel #dossier p{min-height:3.1em;margin-inline:auto;max-width:42em}
+.hex.heal{background:#aaffc8}
+.hex.heal:before{background:#0b8d5b}
+.token.healable{box-shadow:0 0 0 .18cqw #d0ffdd,0 0 .8cqw .38cqw #1aff94}
+.token.healable:after,.token.rooted:after{
+  content:"+";display:grid;place-items:center;position:absolute;top:-9%;right:-10%;width:40%;height:40%;
+  border-radius:50%;border:1px solid #e8ffd7;color:white;background:#087045;
+  font:bold 1.65cqw/1 Arial;box-shadow:0 .12em .3em #001d11ae
+}
+.token.rooted .tokenface{box-shadow:inset 0 0 0 .23cqw #92e54c,inset 0 0 1cqw #6bd314}
+.token.rooted:after{content:"";background:radial-gradient(ellipse at 30% 65%,#adff75 0 20%,transparent 23%),radial-gradient(ellipse at 65% 35%,#9ee757 0 22%,#194522 24%)}
+.hurt.healed{color:#a1ffc2;text-shadow:0 .08em #053629}
+.shot.projectile1{--magic:#ff611a}
+.shot.projectile2{--magic:#ffe688}
+.shot.projectile4{--magic:#7ffd55}
+.shot:not(.projectile0){background:linear-gradient(90deg,transparent,var(--magic));height:.32cqw;box-shadow:none}
+.shot:not(.projectile0):after{width:1cqw;height:1cqw;border:0;border-radius:50%;top:-.34cqw;background:#fffbd9;box-shadow:0 0 .34cqw .27cqw var(--magic),0 0 1.15cqw .65cqw var(--magic)}
+@media(prefers-reduced-motion:no-preference){
+ .token.restored{animation:restore .6s ease-out}
+ @keyframes restore{from{box-shadow:0 0 1.5cqw .8cqw #8affc7;filter:brightness(1.7)}}
+}
+@media(max-aspect-ratio:1/1){
+ #panel:has(.party){width:88cqw;padding:3cqw}
+ .party{font-size:1.96cqw}
+ .ally-mini{width:3.65cqw}
+ #switchAlly .ally-mini{width:6cqw}
+ #stage:not(.combat) .stats{width:8cqw}
+ .token.healable:after{font-size:2.1cqw}
+}
+@media(max-aspect-ratio:4/5){
+ #panel:has(.party){width:94cqw;padding:4cqw 3cqw}
+ .party{font-size:3.62cqw}
+ .ally-list{flex-wrap:wrap;gap:.3em .6em}
+ .ally-option{width:28%;padding:.36em 0}
+ .ally-photo{width:16cqw;margin-bottom:.3em}
+ #dossier{margin-top:.62em;padding-top:.65em}
+ .attributes{display:grid;grid-template-columns:repeat(2,auto);gap:.45em 2em;font-size:.95em}
+ .attributes span{justify-content:start}
+ .ally-mini{width:6.5cqw}
+ #switchAlly .ally-mini{width:10cqw}
+ #stage:not(.combat) .roster{gap:.85cqw}
+ .token.healable:after{font-size:3cqw}
+}
+@media(3/5 < aspect-ratio <= 4/5){
+ #panel:has(.party){padding-block:3cqw}
+ .party{font-size:3.4cqw}
+ .ally-photo{width:14cqw}
+}

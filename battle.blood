@@ -1,9 +1,9 @@
 namespace amber
 
-// The first thirteen slots retain the existing save layout. Total: 16 i32.
-// Unit order is knight, companion, wolf, guardian. Rows 1, 3 and 5
-// are offset half a hex to the right. Only living units block movement.
-@repr(C) @derive(Copy)
+// The first 16 i32 retain the original knight, companion, wolf, guardian
+// layout. Extra companions occupy slots 4..6. Their roster ids are offset
+// by one so zero-filled extensions of old saves mean empty slots.
+@repr(C)
 pub struct Battle {
     p0: i32 = 19
     p1: i32 = 37
@@ -21,24 +21,34 @@ pub struct Battle {
     companion: i32 = 0
     life: i32 = 0
     root: i32 = 0
+    p4: i32 = 0
+    p5: i32 = 0
+    p6: i32 = 0
+    h4: i32 = 0
+    h5: i32 = 0
+    h6: i32 = 0
+    ally4: i32 = 0
+    ally5: i32 = 0
+    ally6: i32 = 0
 }
 
 // Shared by the roster, the battle HUD and the combat rules.
-// Companion ids: 0 archer, 1 fire mage, 2 priestess, 3 warrior, 4 elf mage.
+// Companion ids: 0 archer, 1 fire mage, 2 priestess, 3 warrior, 4 elf mage,
+// 5 death knight, 6 paladin, 7 dark huntress.
 priv fn ally_hp(id: i32) -> i32 {
-    match id { 0 | 4 => 18, 1 => 16, 2 => 21, 3 => 28, _ => 0 }
+    match id { 0 | 4 => 18, 1 => 16, 2 => 21, 3 => 28, 5 => 26, 6 => 30, 7 => 19, _ => 0 }
 }
 
 priv fn ally_power(id: i32) -> i32 {
-    match id { 0 => 6, 1 => 7, 2 | 4 => 5, 3 => 10, _ => 0 }
+    match id { 0 | 7 => 6, 1 | 6 => 7, 2 | 4 => 5, 3 => 10, 5 => 8, _ => 0 }
 }
 
 priv fn ally_range(id: i32) -> i32 {
-    match id { 0 => 7, 1 | 2 | 4 => 6, 3 => 1, _ => 0 }
+    match id { 0 | 7 => 7, 1 | 2 | 4 => 6, 3 | 5 | 6 => 1, _ => 0 }
 }
 
 priv fn ally_stride(id: i32) -> i32 {
-    match id { 0 | 1 | 2 | 4 => 2, 3 => 3, _ => 0 }
+    match id { 0 | 1 | 2 | 4 | 7 => 2, 3 | 5 | 6 => 3, _ => 0 }
 }
 
 @export("fight_ally_hp")
@@ -71,21 +81,90 @@ pub fn fight_north(mut b: Battle, attack_bonus: i32, life_bonus: i32) -> i32 {
     1
 }
 
-@export("fight_companion")
-pub fn fight_companion(mut b: Battle, id: i32) -> i32 {
-    let hp = ally_hp(id)
-    if hp == 0 || b.round != 1 || b.active != 0 || b.won != 0 { return 0 }
-    b.companion = id
-    b.h1 = hp + b.life
-    1
+priv fn battle_enemy(id: i32) -> bool { id == 2 || id == 3 }
+
+priv fn battle_ally(b: Battle, id: i32) -> i32 {
+    match id { 1 => b.companion, 4 => b.ally4 - 1, 5 => b.ally5 - 1, 6 => b.ally6 - 1, _ => -1 }
 }
 
 priv fn battle_pos(b: Battle, id: i32) -> i32 {
-    match id { 0 => b.p0, 1 => b.p1, 2 => b.p2, _ => b.p3 }
+    match id { 0 => b.p0, 1 => b.p1, 2 => b.p2, 3 => b.p3, 4 => b.p4, 5 => b.p5, 6 => b.p6, _ => -1 }
 }
 
 priv fn battle_hp(b: Battle, id: i32) -> i32 {
-    match id { 0 => b.h0, 1 => b.h1, 2 => b.h2, _ => b.h3 }
+    match id { 0 => b.h0, 1 => b.h1, 2 => b.h2, 3 => b.h3, 4 => b.h4, 5 => b.h5, 6 => b.h6, _ => 0 }
+}
+
+priv fn battle_set_hp(mut b: Battle, id: i32, hp: i32) {
+    match id {
+        0 => { b.h0 = hp }
+        1 => { b.h1 = hp }
+        2 => { b.h2 = hp }
+        3 => { b.h3 = hp }
+        4 => { b.h4 = hp }
+        5 => { b.h5 = hp }
+        _ => { b.h6 = hp }
+    }
+}
+
+// Scale from the starting party, so losing a companion never weakens foes.
+priv fn battle_extras(b: Battle) -> i32 {
+    if b.ally6 > 0 { 3 } else if b.ally5 > 0 { 2 } else if b.ally4 > 0 { 1 } else { 0 }
+}
+
+priv fn battle_max_hp(b: Battle, id: i32) -> i32 {
+    if id == 0 { return 30 + b.life }
+    if id == 2 { return 19 + 7 * b.frost + (10 + 3 * b.frost) * battle_extras(b) }
+    if id == 3 { return (16 + 6 * b.frost) * (2 + battle_extras(b)) }
+    let hp = ally_hp(battle_ally(b, id))
+    if hp > 0 { hp + b.life } else { 0 }
+}
+
+priv fn battle_power(b: Battle, id: i32) -> i32 {
+    if id == 0 { return 8 + b.bonus }
+    if id == 2 { return 7 + b.frost + 2 * battle_extras(b) }
+    if id == 3 { return 9 + b.frost + 2 * battle_extras(b) }
+    let power = ally_power(battle_ally(b, id))
+    if power > 0 { power + b.bonus } else { 0 }
+}
+
+@export("fight_max_hp")
+pub fn fight_max_hp(b: Battle, unit: i32) -> i32 { battle_max_hp(b, unit) }
+
+@export("fight_power")
+pub fn fight_power(b: Battle, unit: i32) -> i32 { battle_power(b, unit) }
+
+// A party is a nonempty prefix of distinct ids followed by -1 placeholders.
+// Validate the entire selection before changing any part of the battlefield.
+priv fn battle_party(mut b: Battle, first: i32, second: i32, third: i32, fourth: i32) -> i32 {
+    if b.round != 1 || b.active != 0 || b.won != 0 || ally_hp(first) == 0 { return 0 }
+    if second != -1 && (ally_hp(second) == 0 || second == first) { return 0 }
+    if third != -1 && (second == -1 || ally_hp(third) == 0 || third == first || third == second) { return 0 }
+    if fourth != -1 && (third == -1 || ally_hp(fourth) == 0 || fourth == first || fourth == second || fourth == third) { return 0 }
+    b.companion = first
+    b.ally4 = second + 1
+    b.ally5 = third + 1
+    b.ally6 = fourth + 1
+    b.p4 = if second < 0 { 0 } else if b.frost == 1 { 46 } else { 10 }
+    b.p5 = if third < 0 { 0 } else if b.frost == 1 { 19 } else { 46 }
+    b.p6 = if fourth < 0 { 0 } else if b.frost == 1 { 37 } else { 28 }
+    b.h1 = battle_max_hp(b, 1)
+    b.h2 = battle_max_hp(b, 2)
+    b.h3 = battle_max_hp(b, 3)
+    b.h4 = battle_max_hp(b, 4)
+    b.h5 = battle_max_hp(b, 5)
+    b.h6 = battle_max_hp(b, 6)
+    1
+}
+
+@export("fight_party")
+pub fn fight_party(mut b: Battle, first: i32, second: i32, third: i32, fourth: i32) -> i32 {
+    battle_party(mut b, first, second, third, fourth)
+}
+
+@export("fight_companion")
+pub fn fight_companion(mut b: Battle, id: i32) -> i32 {
+    battle_party(mut b, id, -1, -1, -1)
 }
 
 priv fn battle_unit(b: Battle, cell: i32) -> i32 {
@@ -93,12 +172,16 @@ priv fn battle_unit(b: Battle, cell: i32) -> i32 {
     if b.h1 > 0 && b.p1 == cell { return 1 }
     if b.h2 > 0 && b.p2 == cell { return 2 }
     if b.h3 > 0 && b.p3 == cell { return 3 }
+    if b.h4 > 0 && b.p4 == cell { return 4 }
+    if b.h5 > 0 && b.p5 == cell { return 5 }
+    if b.h6 > 0 && b.p6 == cell { return 6 }
     -1
 }
 
 priv fn battle_stride(b: Battle) -> i32 {
-    if b.active == 1 { return ally_stride(b.companion) }
-    if b.active >= 2 && b.root == b.active { return 0 }
+    if b.active == 0 { return 3 }
+    if !battle_enemy(b.active) { return ally_stride(battle_ally(b, b.active)) }
+    if b.root == b.active { return 0 }
     if b.active == 3 { 2 } else { 3 }
 }
 
@@ -149,9 +232,8 @@ priv fn battle_walk(b: Battle, src: i32, dst: i32, left: i32) -> i32 {
 priv fn battle_approach(b: Battle, target: i32) -> i32 {
     let src = battle_pos(b, b.active)
     let distance = hex_distance(src, target)
-    if b.active == 1 && b.companion != 3 {
-        return if distance <= ally_range(b.companion) { src } else { -1 }
-    }
+    let reach_shot = ally_range(battle_ally(b, b.active))
+    if reach_shot > 1 { return if distance <= reach_shot { src } else { -1 } }
     if distance == 1 { return src }
     let reach = battle_stride(b)
     if distance > reach { return -1 }
@@ -169,19 +251,31 @@ priv fn battle_approach(b: Battle, target: i32) -> i32 {
     dest
 }
 
-priv fn battle_heal(b: Battle, id: i32) -> i32 {
-    if b.active != 1 || b.companion != 2 || id < 0 || id > 1 { return 0 }
+priv fn battle_wound(b: Battle, id: i32) -> i32 {
     let hp = battle_hp(b, id)
-    if hp <= 0 || hex_distance(b.p1, battle_pos(b, id)) > 5 { return 0 }
-    let base: i32 = if id == 0 { 30 } else { ally_hp(b.companion) }
-    std.num.clamp(base + b.life - hp, 0, 9)
+    if hp <= 0 || battle_enemy(id) { return 0 }
+    std.num.max(0, battle_max_hp(b, id) - hp)
+}
+
+priv fn battle_restore(mut b: Battle, id: i32, amount: i32) {
+    let healed = std.num.min(battle_wound(b, id), amount)
+    if healed > 0 {
+        let hp = battle_hp(b, id) + healed
+        battle_set_hp(mut b, id, hp)
+    }
+}
+
+priv fn battle_heal(b: Battle, id: i32) -> i32 {
+    if battle_ally(b, b.active) != 2 { return 0 }
+    if hex_distance(battle_pos(b, b.active), battle_pos(b, id)) > 5 { return 0 }
+    std.num.min(9, battle_wound(b, id))
 }
 
 priv fn battle_hint(b: Battle, cell: i32) -> i32 {
-    if b.won != 0 || cell < 0 || cell >= 63 || b.active < 0 || b.active > 1 { return 0 }
+    if b.won != 0 || cell < 0 || cell >= 63 || battle_enemy(b.active) || battle_hp(b, b.active) <= 0 { return 0 }
     let occupant = battle_unit(b, cell)
     if occupant >= 0 {
-        if occupant >= 2 && battle_approach(b, cell) >= 0 { return 2 }
+        if battle_enemy(occupant) && battle_approach(b, cell) >= 0 { return 2 }
         if battle_heal(b, occupant) > 0 { return 3 }
         return 0
     }
@@ -197,17 +291,19 @@ priv fn battle_move(mut b: Battle, cell: i32) {
         0 => { b.p0 = cell }
         1 => { b.p1 = cell }
         2 => { b.p2 = cell }
-        _ => { b.p3 = cell }
+        3 => { b.p3 = cell }
+        4 => { b.p4 = cell }
+        5 => { b.p5 = cell }
+        _ => { b.p6 = cell }
     }
 }
 
 priv fn battle_damage(b: Battle, victim: i32) -> i32 {
-    if b.active == 0 { return 8 + b.bonus }
-    if b.active == 2 { return 7 + b.frost }
-    if b.active == 3 { return 9 + b.frost }
-    let power = ally_power(b.companion) + b.bonus
-    if b.companion != 0 { return power }
-    let shot = if hex_distance(b.p1, battle_pos(b, victim)) == 1 { power - 3 } else { power }
+    let power = battle_power(b, b.active)
+    let ally = battle_ally(b, b.active)
+    if ally == 7 && battle_hp(b, victim) <= battle_max_hp(b, victim) / 2 { return power + 4 }
+    if ally != 0 { return power }
+    let shot = if hex_distance(battle_pos(b, b.active), battle_pos(b, victim)) == 1 { power - 3 } else { power }
     if victim != 3 { return shot }
     if b.frost == 0 { return shot - 2 }
     // The wolf sustains the ice shield. Even a point-blank shot chips it.
@@ -236,12 +332,25 @@ test "preview includes point blank and stone armor" {
 priv fn battle_strike(mut b: Battle, victim: i32, dest: i32) {
     battle_move(mut b, dest)
     let left = std.num.max(0, battle_hp(b, victim) - battle_damage(b, victim))
-    if b.active == 1 && b.companion == 4 && left > 0 { b.root = victim }
-    match victim {
-        0 => { b.h0 = left }
-        1 => { b.h1 = left }
-        2 => { b.h2 = left }
-        _ => { b.h3 = left }
+    battle_set_hp(mut b, victim, left)
+    if left == 0 && b.root == victim { b.root = 0 }
+    let attacker = b.active
+    let ally = battle_ally(b, attacker)
+    if ally == 4 && left > 0 { b.root = victim }
+    if ally == 5 { battle_restore(mut b, attacker, 4) }
+    if ally == 6 {
+        let patient: i32 = -1
+        let largest: i32 = 0
+        for index in 0..7 {
+            let id = index.to_i32()
+            if id == attacker { continue }
+            let wound = battle_wound(b, id)
+            if wound > largest {
+                largest = wound
+                patient = id
+            }
+        }
+        if patient >= 0 { battle_restore(mut b, patient, 4) }
     }
 }
 
@@ -253,8 +362,9 @@ priv fn battle_ai(mut b: Battle) {
     let chosen: i32 = -1
     let dest = src
     let best: i32 = 9999
-    for who in 0..2 {
+    for who in 0..7 {
         let victim = who.to_i32()
+        if battle_enemy(victim) { continue }
         let hp = battle_hp(b, victim)
         if hp <= 0 { continue }
         let target = battle_pos(b, victim)
@@ -290,12 +400,13 @@ priv fn battle_advance(mut b: Battle) {
         b.won = 1
         return
     }
-    if b.h0 == 0 && b.h1 == 0 {
+    if b.h0 == 0 && b.h1 == 0 && b.h4 == 0 && b.h5 == 0 && b.h6 == 0 {
         b.won = -1
         return
     }
-    for i in 0..4 {
-        b.active = (b.active + 1) % 4
+    // Keep companions in selection order before the two enemy turns.
+    for i in 0..7 {
+        b.active = match b.active { 0 => 1, 1 => 4, 4 => 5, 5 => 6, 6 => 2, 2 => 3, _ => 0 }
         if b.active == 0 { b.round = b.round + 1 }
         if battle_hp(b, b.active) > 0 { return }
     }
@@ -303,8 +414,8 @@ priv fn battle_advance(mut b: Battle) {
 
 @export("fight_step")
 pub fn fight_step(mut b: Battle, cell: i32) -> i32 {
-    if b.won != 0 { return 0 }
-    if b.active >= 2 {
+    if b.won != 0 || battle_hp(b, b.active) <= 0 { return 0 }
+    if battle_enemy(b.active) {
         if cell != -2 { return 0 }
         battle_ai(mut b)
     } else if cell != -1 {
@@ -314,8 +425,7 @@ pub fn fight_step(mut b: Battle, cell: i32) -> i32 {
         else if hint == 3 {
             let patient = battle_unit(b, cell)
             let amount = battle_heal(b, patient)
-            if patient == 0 { b.h0 = b.h0 + amount }
-            else { b.h1 = b.h1 + amount }
+            battle_restore(mut b, patient, amount)
         }
         else {
             let victim = battle_unit(b, cell)
@@ -330,11 +440,11 @@ pub fn fight_step(mut b: Battle, cell: i32) -> i32 {
 test "party selection sets stats on either battlefield and locks at first move" {
     let b = Battle {}
     for zone in 0..2 {
-        for id in 0..5 {
+        for id in 0..8 {
             let ally = id.to_i32()
             if zone == 0 { assert fight_start(mut b, 3, 12) == 1 }
             else { assert fight_north(mut b, 3, 12) == 1 }
-            assert fight_companion(mut b, 5) == 0
+            assert fight_companion(mut b, 8) == 0
             assert fight_companion(mut b, ally) == 1
             assert b.companion == ally && b.h1 == roster_hp(ally) + 12
             assert fight_step(mut b, -1) == 1
@@ -343,6 +453,146 @@ test "party selection sets stats on either battlefield and locks at first move" 
             assert roster_range(ally) >= 1 && roster_power(ally) >= 5
         }
     }
+}
+
+test "party selection is atomic and only accepts a distinct occupied prefix" {
+    let b = Battle {}
+    assert fight_start(mut b, 3, 12) == 1
+    assert fight_party(mut b, 7, 0, 5, 6) == 1
+    assert b.companion == 7 && b.ally4 == 1 && b.ally5 == 6 && b.ally6 == 7
+    assert b.p4 == 10 && b.p5 == 46 && b.p6 == 28
+    assert b.h1 == 31 && b.h4 == 30 && b.h5 == 38 && b.h6 == 42
+    assert b.h2 == 49 && b.h3 == 80 && fight_power(b, 2) == 13 && fight_power(b, 3) == 15
+    assert fight_party(mut b, -1, -1, -1, -1) == 0
+    assert fight_party(mut b, 0, -1, 2, 3) == 0
+    assert fight_party(mut b, 0, 1, -1, 3) == 0
+    assert fight_party(mut b, 0, 0, -1, -1) == 0
+    assert fight_party(mut b, 2, 1, 2, 3) == 0
+    assert fight_party(mut b, 0, 1, 2, 1) == 0
+    assert fight_party(mut b, 0, 1, 2, 8) == 0
+    assert fight_party(mut b, 0, -2, -1, -1) == 0
+    assert b.companion == 7 && b.h1 == 31 && b.h4 == 30 && b.h5 == 38 && b.h6 == 42
+    assert fight_party(mut b, 1, 2, 3, -1) == 1 && b.h6 == 0 && b.h2 == 39
+    assert fight_party(mut b, 1, 2, -1, -1) == 1 && b.h5 == 0 && b.h2 == 29
+    assert fight_companion(mut b, 3) == 1 && b.h4 == 0 && b.h2 == 19 && b.h3 == 32
+    assert fight_power(b, 4) == 0 && fight_max_hp(b, 6) == 0
+    assert fight_north(mut b, 6, 18) == 1
+    assert fight_party(mut b, 0, 5, 6, 7) == 1
+    assert b.p4 == 46 && b.p5 == 19 && b.p6 == 37
+    assert b.h2 == 65 && b.h3 == 110 && fight_power(b, 2) == 14 && fight_power(b, 3) == 16
+    for index in 0..7 {
+        let unit = index.to_i32()
+        assert fight_max_hp(b, unit) == battle_hp(b, unit)
+        assert battle_unit(b, battle_pos(b, unit)) == unit
+    }
+    assert fight_step(mut b, -1) == 1
+    assert fight_party(mut b, 4, 3, 2, 1) == 0
+}
+
+test "all four companions act before either enemy and only living units block cells" {
+    let b = Battle {}
+    assert fight_party(mut b, 0, 5, 6, 7) == 1
+    assert fight_hint(b, 10) == 0 && fight_hint(b, 28) == 0
+    assert fight_step(mut b, 22) == 1 && b.active == 1
+    assert fight_step(mut b, 25) == 1 && b.active == 4 && b.h2 == 43
+    assert fight_step(mut b, -2) == 0
+    assert fight_step(mut b, 13) == 1 && b.p4 == 13 && b.active == 5
+    assert fight_step(mut b, 49) == 1 && b.p5 == 49 && b.active == 6
+    assert fight_step(mut b, 25) == 1 && b.active == 2 && b.h2 == 37
+    assert fight_step(mut b, -2) == 1 && b.active == 3
+    assert fight_step(mut b, -2) == 1 && b.active == 0 && b.round == 2
+    assert fight_start(mut b, 0, 0) == 1 && fight_party(mut b, 0, 3, -1, -1) == 1
+    b.p0 = 0
+    b.p1 = 1
+    b.p4 = 9
+    assert fight_hint(b, 2) == 0
+    b.h4 = 0
+    assert fight_hint(b, 2) == 1
+}
+
+test "death knight leeches and paladin chooses the most wounded other survivor" {
+    let b = Battle {}
+    assert fight_party(mut b, 0, 6, 5, 7) == 1
+    b.h0 = 0
+    b.h1 = 10
+    b.h4 = 1
+    b.h5 = 19
+    b.h6 = 2
+    b.p2 = 47
+    b.p3 = 11
+    b.active = 4
+    assert fight_preview(b, 11) == 7 && fight_step(mut b, 11) == 1
+    assert b.h0 == 0 && b.h1 == 10 && b.h4 == 1 && b.h5 == 19 && b.h6 == 6
+    assert fight_preview(b, 47) == 8 && fight_step(mut b, 47) == 1
+    assert b.h5 == 23 && b.h2 == 41 && b.active == 6
+    b.active = 5
+    assert fight_step(mut b, 47) == 1 && b.h5 == 26
+    b.active = 4
+    b.h6 = 19
+    b.h1 = 17
+    assert fight_step(mut b, 11) == 1 && b.h1 == 18 && b.h4 == 1
+}
+
+test "shadow shot ignores armor and gains four at half health even against ice" {
+    let b = Battle {}
+    assert fight_north(mut b, 3, 12) == 1 && fight_party(mut b, 1, 2, 3, 7) == 1
+    b.active = 6
+    b.p3 = 38
+    b.h3 = 56
+    assert fight_power(b, 6) == 9 && fight_preview(b, 38) == 9
+    b.h3 = 55
+    assert fight_preview(b, 38) == 13 && fight_step(mut b, 38) == 1
+    assert b.h3 == 42 && b.p6 == 37
+    b.active = 6
+    b.h2 = 33
+    assert fight_preview(b, b.p2) == 9
+    b.h2 = 32
+    assert fight_preview(b, b.p2) == 13
+}
+
+test "priestess targets every living ally from any slot and elf can root from the last slot" {
+    let b = Battle {}
+    assert fight_party(mut b, 5, 2, 6, 4) == 1
+    for index in 0..7 {
+        let unit = index.to_i32()
+        if battle_enemy(unit) { continue }
+        b.active = 4
+        let cell = battle_pos(b, unit)
+        battle_set_hp(mut b, unit, 1)
+        assert fight_preview(b, cell) == -9 && fight_step(mut b, cell) == 1
+        assert battle_hp(b, unit) == 10 && b.active == 5
+    }
+    b.active = 6
+    b.p2 = 32
+    assert fight_step(mut b, 32) == 1 && b.root == 2
+    assert fight_step(mut b, -2) == 1 && b.p2 == 32 && b.root == 0
+}
+
+test "enemies finish extra companions and combat continues without the knight" {
+    let b = Battle {}
+    assert fight_party(mut b, 0, 5, 6, 7) == 1
+    b.h0 = 0
+    b.h1 = 0
+    b.h4 = 0
+    b.h6 = 1
+    b.active = 2
+    b.p2 = 29
+    b.p3 = 47
+    assert fight_step(mut b, -2) == 1 && b.h6 == 0 && b.active == 3 && b.won == 0
+    assert fight_step(mut b, -2) == 1 && b.h5 == 15 && b.round == 2 && b.active == 5
+    assert fight_max_hp(b, 3) == 80 && fight_power(b, 3) == 15
+    assert fight_step(mut b, -1) == 1
+    assert fight_step(mut b, -2) == 1 && fight_step(mut b, -2) == 1
+    assert b.won == -1 && b.h5 == 0
+
+    assert fight_start(mut b, 0, 0) == 1 && fight_party(mut b, 5, 7, -1, -1) == 1
+    b.h0 = 0
+    b.h1 = 0
+    b.h2 = 0
+    b.h3 = 8
+    b.active = 4
+    b.p3 = 11
+    assert fight_step(mut b, 11) == 1 && b.won == 1
 }
 
 test "fire mage bypasses both shields and point blank penalty" {
@@ -393,28 +643,70 @@ test "roots block one enemy move but permit a neighboring strike" {
     assert b.p2 == 38 && b.h1 == 11 && b.root == 0
 }
 
-test "all five companions can win both battles with first tier equipment" {
+test "all eight companions can win both battles with first tier equipment" {
     for zone in 0..2 {
-        for id in 0..5 {
+        for id in 0..8 {
             let b = Battle {}
             if zone == 0 { assert fight_start(mut b, 3, 12) == 1 }
             else { assert fight_north(mut b, 3, 12) == 1 }
             assert fight_companion(mut b, id.to_i32()) == 1
             let lead: i32 = if zone == 0 { 22 } else { 31 }
             assert fight_step(mut b, lead) == 1
-            // Advance the warrior or attack the first enemy in reach.
-            if id == 3 {
+            // Advance a melee fighter or attack the first enemy in reach.
+            if roster_range(id.to_i32()) == 1 {
                 let flank: i32 = if zone == 0 { 21 } else { 13 }
                 assert fight_step(mut b, flank) == 1
             }
             for _ in 0..32 {
                 if b.won != 0 { break }
-                let target = if b.active >= 2 { -2 } else if b.h2 > 0 && battle_hint(b, b.p2) == 2 { b.p2 } else { b.p3 }
+                let target = if battle_enemy(b.active) { -2 } else if b.h2 > 0 && battle_hint(b, b.p2) == 2 { b.p2 } else { b.p3 }
                 assert fight_step(mut b, target) == 1
             }
             assert b.won == 1
         }
     }
+}
+
+test "all seventy four-companion teams can win both battles with first tier equipment" {
+    let victories: i32 = 0
+    for zone in 0..2 {
+        for a in 0..5 {
+            for c in (a + 1)..6 {
+                for d in (c + 1)..7 {
+                    for e in (d + 1)..8 {
+                        let b = Battle {}
+                        if zone == 0 { assert fight_start(mut b, 3, 12) == 1 }
+                        else { assert fight_north(mut b, 3, 12) == 1 }
+                        assert fight_party(mut b, a.to_i32(), c.to_i32(), d.to_i32(), e.to_i32()) == 1
+                        // Focus the wolf, strike the guardian if in reach, otherwise close the gap.
+                        for _ in 0..84 {
+                            if b.won != 0 { break }
+                            let cell: i32 = -1
+                            if battle_enemy(b.active) { cell = -2 }
+                            else if b.h2 > 0 && fight_hint(b, b.p2) == 2 { cell = b.p2 }
+                            else if b.h3 > 0 && fight_hint(b, b.p3) == 2 { cell = b.p3 }
+                            else {
+                                let goal = if b.h2 > 0 { b.p2 } else { b.p3 }
+                                let best = hex_distance(battle_pos(b, b.active), goal)
+                                for index in 0..63 {
+                                    let next = index.to_i32()
+                                    let distance = hex_distance(next, goal)
+                                    if distance < best && fight_hint(b, next) == 1 {
+                                        cell = next
+                                        best = distance
+                                    }
+                                }
+                            }
+                            assert fight_step(mut b, cell) == 1
+                        }
+                        assert b.won == 1
+                        victories = victories + 1
+                    }
+                }
+            }
+        }
+    }
+    assert victories == 140
 }
 
 test "battle hex neighbors and blocked movement" {

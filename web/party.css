@@ -1,41 +1,125 @@
-/* The five companions share one three-column, two-row portrait sheet. */
+/* A 3×2 sheet for the original companions and a 2×2 sheet for the recruits. */
 .tokenface.p1{background-size:306% 204%}
-.ally0{background-position:0 0}
+.tokenface.p1.recruit{background-size:204% 204%}
+.ally0,.ally5{background-position:0 0}
 .ally1{background-position:50% 0}
-.ally2{background-position:100% 0}
-.ally3{background-position:0 100%}
+.ally2,.ally6{background-position:100% 0}
+.ally3,.ally7{background-position:0 100%}
 .ally4{background-position:50% 100%}
 .ally-mini,.ally-photo{
-  display:block;flex-shrink:0;aspect-ratio:1;border-radius:50%;
+  display:block;position:relative;flex-shrink:0;aspect-ratio:1;border-radius:50%;
   padding:.15em;background:linear-gradient(145deg,#fff1ad,#945419 50%,#ffdb77);
   box-shadow:0 0 0 1px #271908,0 .18em .38em #0008
 }
 .ally-mini{width:2.7cqw}
-#switchAlly .ally-mini{width:4cqw}
+#party small,.order:not(:empty){
+  position:absolute;border:1px solid #ffe6a4;box-shadow:0 .09em .2em #021212aa,0 0 0 .11em #1a231d;
+  border-radius:1em;font:bold .92em/1.35 var(--body);color:#fff4cd;background:#0b4e43
+}
+#party small{bottom:-.05em;right:-.82em;padding:0 .22em;font-size:.81em}
+.party-faces{display:flex;padding-right:.3em}
+#switchAlly .ally-mini{width:3.6cqw}
+#switchAlly .ally-mini+.ally-mini{margin-left:-1.45cqw}
 #stage:not(.combat) .roster{gap:.65cqw;padding-right:.8cqw}
 #stage:not(.combat) .stats{width:9.55cqw}
 #stage:not(.combat) .steptext .ico{display:none}
-#panel:has(.party){width:62cqw;padding:1.9cqw 2.4cqw}
-.party{font-size:1.33cqw}
-.ally-list{display:flex;justify-content:center;gap:.45em}
-.ally-option{width:19%;padding:.48em .1em .62em;color:#e3ddc4;border:1px solid transparent;border-radius:.38em}
-.ally-photo{width:86%;margin:0 auto .58em}
+#panel:has(.party){width:78cqw;padding:1.75cqw 2.45cqw}
+.party{
+  display:grid;grid-template-columns:1.52fr 1fr;column-gap:1.4em;font-size:1.32cqw;
+  padding-top:1.05em;border-top:1px solid #957343
+}
+.candidates{display:flex;flex-direction:column;justify-content:center;gap:.8em}
+.party-summary{display:flex;align-items:center;justify-content:space-between;gap:.35em}
+#partyCount{color:#ffdc91;white-space:nowrap;font-size:1.1em}
+#partyHint{color:#cee1d6;font:.85em var(--body);text-align:right}
+.ally-list{display:grid;grid-template-columns:repeat(4,1fr);gap:.72em .48em}
+.ally-option{
+  padding:.56em .12em .65em;color:#e3ddc4;border:1px solid #91b9a431;border-radius:.4em;
+  background:linear-gradient(#15282755,#091b1caf)
+}
+.ally-photo{width:86%;margin:0 auto .54em}
+.order:not(:empty){top:0;right:-.12em;width:1.65em;line-height:1.55;color:#30220b;background:linear-gradient(#fff3b6,#e8aa45)}
 .ally-option[aria-pressed=true]{
-  background:linear-gradient(#52412c55,#8c601c63);color:#ffe49e;border-color:#e8bc69;
+  background:linear-gradient(#53422aed,#463419af);color:#ffe49e;border-color:#e8bc69;
   box-shadow:inset 0 0 .25em #e2a64955
 }
-.ally-option[aria-pressed=true] .ally-photo{box-shadow:0 0 0 .07em #ffe18f,0 0 1em #ffa92e80}
-.ally-option:hover{background-color:#ffffff0b}
-#dossier{border-top:1px solid #977545;margin-top:1em;padding-top:.85em}
-.skill,.attributes,.attributes span{display:flex;align-items:center;justify-content:center}
-.skill{gap:.55em;color:#ffdd91;font-size:1.2em}
-.skill span{padding-left:.8em;border-left:1px solid #987649;color:#d4dbc9;font:.73em var(--body)}
-.skill .ico{width:1.5em;height:1.5em}
-.attributes{margin:.65em 0;gap:1.4em;font:.9em var(--body);color:#d4dece}
-.attributes span{gap:.35em}
+.ally-option[aria-pressed=true] .ally-photo{box-shadow:0 0 0 .07em #ffe18f,0 0 .82em #ffa92e80}
+.ally-option:hover{border-color:#ffe9bb}
+#dossier{border-left:1px solid #977545;padding-left:1.35em}
+.profile,.skill,.attributes span{display:flex;align-items:center;justify-content:center}
+.profile{gap:1em;text-align:left}
+.profile .ally-photo{width:42%;margin:0}
+.profile b{display:block;color:#ffdd91;font-size:1.55em;margin-bottom:.12em}
+.profile div>span{font:1em var(--body);color:#d4dbc9}
+.skill{gap:.55em;color:#ffdd91;font-size:1.13em}
+.skill .ico{width:1.55em;height:1.55em}
+.attributes{
+  margin:.95em 0;display:grid;grid-template-columns:repeat(2,auto);justify-content:center;
+  gap:.52em 1.65em;font:.92em var(--body);color:#d4dece;
+  padding:.7em 0;border-block:1px solid #97754573;background:#0b191a61
+}
+.attributes span{gap:.35em;justify-content:start}
 .attributes .ico{width:1.45em;height:1.45em}
 .attributes b{color:#ffe6a5}
-#panel #dossier p{min-height:3.1em;margin-inline:auto;max-width:42em}
+#panel #dossier p{min-height:5.8em;font-size:.93em;line-height:1.44;margin:.5em 0 0;text-wrap:pretty}
+#panel .party .actions{grid-column:1/-1;margin-top:1.25em}
+#pickAlly:disabled{filter:grayscale(1);opacity:.55}
+@media(aspect-ratio > 4/5){
+ .combat #top .queue{position:relative;left:auto;transform:none}
+}
+@media(aspect-ratio > 1/1) and (max-width:950px){
+ .combat #bottom .quest{left:54%}
+}
+@media(4/5 < aspect-ratio <= 1/1){
+ .combat #bottom .stats{width:15cqw}
+ .combat #bottom .stats b{font-size:1.75cqw;white-space:normal}
+ .combat #bottom .steptext{font-size:1.45cqw;white-space:nowrap;gap:.22cqw}
+}
+@media(max-aspect-ratio:1/1){
+ #panel:has(.party){width:95cqw;padding:3cqw 2cqw}
+ .party{font-size:1.74cqw;column-gap:.8em}
+ #dossier{padding-left:.8em}
+ .ally-mini{width:3.65cqw}
+ #switchAlly .ally-mini{width:6cqw}
+ #switchAlly .ally-mini+.ally-mini{margin-left:-2.3cqw}
+ #stage:not(.combat) .stats{width:8cqw}
+ .token.healable:after{font-size:2.1cqw}
+}
+@media(max-aspect-ratio:4/5){
+ #panel:has(.party){width:96cqw;padding:3.2cqw 3cqw}
+ .party{display:block;font-size:3.62cqw;padding-top:.65em}
+ .candidates{gap:.65em}
+ .party-summary{display:block}
+ #partyCount,#partyHint{display:block;text-align:center}
+ #partyHint{margin-top:.25em}
+ .ally-list{gap:.45em .35em}
+ .ally-option{padding:.44em 0;font-size:.92em}
+ .ally-photo{width:16cqw;margin-bottom:.32em}
+ #dossier{margin-top:.76em;padding:.7em 0 0;border:0;border-top:1px solid #977545}
+ .profile{gap:.7em}
+ .profile .ally-photo{width:17cqw}
+ .profile b{font-size:1.32em}
+ .attributes{margin:.65em 0;gap:.4em 2em;padding:.5em 0}
+ #panel #dossier p{min-height:4.32em;font-size:.94em}
+ #panel .party .actions{margin-top:.82em;gap:3.5cqw}
+ .ally-mini{width:6.5cqw}
+ #switchAlly .ally-mini{width:9.8cqw}
+ #switchAlly .ally-mini+.ally-mini{margin-left:-4.7cqw}
+ #stage:not(.combat) .roster{gap:.85cqw}
+ .token.healable:after{font-size:3cqw}
+ .combat .stats{max-width:27cqw}
+}
+@media(3/5 < aspect-ratio <= 4/5){
+ #panel:has(.party){padding-block:2.5cqw}
+ .party{font-size:3.28cqw;padding-top:.5em}
+ .party-summary{display:flex}
+ #partyHint{margin:0}
+ .ally-photo{width:13.6cqw}
+ .profile .ally-photo{width:13cqw}
+ #dossier{display:grid;grid-template-columns:1fr 1fr;align-items:center;margin-top:.5em;padding-top:.6em}
+ #dossier .skill,#panel #dossier p{grid-column:span 2}
+ .attributes{gap:.25em 2em;margin:.42em 0}
+}
 .hex.heal{background:#aaffc8}
 .hex.heal:before{background:#0b8d5b}
 .token.healable{box-shadow:0 0 0 .18cqw #d0ffdd,0 0 .8cqw .38cqw #1aff94}
@@ -50,36 +134,10 @@
 .shot.projectile1{--magic:#ff611a}
 .shot.projectile2{--magic:#ffe688}
 .shot.projectile4{--magic:#7ffd55}
+.shot.projectile7{--magic:#f12a61}
 .shot:not(.projectile0){background:linear-gradient(90deg,transparent,var(--magic));height:.32cqw;box-shadow:none}
 .shot:not(.projectile0):after{width:1cqw;height:1cqw;border:0;border-radius:50%;top:-.34cqw;background:#fffbd9;box-shadow:0 0 .34cqw .27cqw var(--magic),0 0 1.15cqw .65cqw var(--magic)}
 @media(prefers-reduced-motion:no-preference){
  .token.restored{animation:restore .6s ease-out}
  @keyframes restore{from{box-shadow:0 0 1.5cqw .8cqw #8affc7;filter:brightness(1.7)}}
-}
-@media(max-aspect-ratio:1/1){
- #panel:has(.party){width:88cqw;padding:3cqw}
- .party{font-size:1.96cqw}
- .ally-mini{width:3.65cqw}
- #switchAlly .ally-mini{width:6cqw}
- #stage:not(.combat) .stats{width:8cqw}
- .token.healable:after{font-size:2.1cqw}
-}
-@media(max-aspect-ratio:4/5){
- #panel:has(.party){width:94cqw;padding:4cqw 3cqw}
- .party{font-size:3.62cqw}
- .ally-list{flex-wrap:wrap;gap:.3em .6em}
- .ally-option{width:28%;padding:.36em 0}
- .ally-photo{width:16cqw;margin-bottom:.3em}
- #dossier{margin-top:.62em;padding-top:.65em}
- .attributes{display:grid;grid-template-columns:repeat(2,auto);gap:.45em 2em;font-size:.95em}
- .attributes span{justify-content:start}
- .ally-mini{width:6.5cqw}
- #switchAlly .ally-mini{width:10cqw}
- #stage:not(.combat) .roster{gap:.85cqw}
- .token.healable:after{font-size:3cqw}
-}
-@media(3/5 < aspect-ratio <= 4/5){
- #panel:has(.party){padding-block:3cqw}
- .party{font-size:3.4cqw}
- .ally-photo{width:14cqw}
 }

@@ -5,8 +5,10 @@ const chapters=['Янтарный брод','Северный маяк'];
 // Keeping one small allocation also makes partial saved battles reproducible.
 const w=new WebAssembly.Instance(new WebAssembly.Module(Uint8Array.from(atob(binary),c=>c.charCodeAt(0)))).exports;
 w.__wasm_call_ctors();
-const J=w.blood_alloc(128,16), B=J+64;
-const stats=()=>new Int32Array(w.memory.buffer,J,15), army=()=>new Int32Array(w.memory.buffer,B,16);
+const J=w.blood_alloc(192,16), B=J+64;
+const stats=()=>new Int32Array(w.memory.buffer,J,15), army=()=>new Int32Array(w.memory.buffer,B,25);
+// The first four units keep their original indices. Extra slots follow the legacy battle.
+const positionOf=(b,i)=>b[i<4?i:12+i], healthOf=(b,i)=>b[i<4?4+i:15+i];
 const north=()=>stats()[12]===2;
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const stage=$('#stage'),topBar=$('#top'),bottomBar=$('#bottom'),overlay=$('#overlay'),panel=$('#panel'),hero=$('#hero'),tip=$('#tip');
@@ -15,7 +17,7 @@ const mobileMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let mode='map',busy=false,dialog='',priorFocus=null,epoch=0;
 const saveKey='amber-ford-v1:'+location.pathname;
 function save(){
-  try{localStorage.setItem(saveKey,JSON.stringify({j:[...stats()],b:[...army()],mode,companion}))}catch{}
+  try{localStorage.setItem(saveKey,JSON.stringify({j:[...stats()],b:[...army()],mode,party}))}catch{}
 }
 function load(){
   w.amber_init(J);army().fill(0);
@@ -26,18 +28,27 @@ function load(){
     if(d.j.length===12&&d.b.length===12){d.j.push(1,0,0);d.b.push(0)}
     const legacy=d.b.length===13;
     if(legacy)d.b.push(0,0,0);
-    const choice=d.mode==='fight'?d.b[13]:d.companion??0;
-    if(!Number.isInteger(choice)||choice<0||choice>=allies.length)return;
+    if(d.b.length===16)d.b.push(...Array(9).fill(0));
+    const choice=d.mode==='fight'?[d.b[13],...d.b.slice(22).filter(Boolean).map(v=>v-1)]:
+      d.party??[d.companion??0];
+    if(!validParty(choice))return;
     if(d.j.length!==stats().length||d.b.length!==army().length||![1,2].includes(d.j[12]))return;
     if(d.j[13]<0||d.j[13]>3||d.j[14]<0||d.j[14]>7||d.j[11]<0||d.j[11]>3)return;
     if(d.j.slice(8,11).some(v=>v<0||v>d.j[12]))return;
-    if(d.mode==='fight'&&d.b[12]!==d.j[12]-1)return;
-    if(![...d.j,...d.b].every(Number.isInteger)||d.j[0]<0||d.j[0]>12||d.j[1]<1||d.j[1]>99999||d.j[2]<0||d.j[2]>4||d.b[8]<0||d.b[8]>3)return;
-    if(d.mode==='fight'&&(d.j[0]!==12||d.b.slice(0,4).some(v=>v<0||v>=63)))return;
+    if(![...d.j,...d.b].every(Number.isInteger)||d.j[0]<0||d.j[0]>12||d.j[1]<1||d.j[1]>99999||d.j[2]<0||d.j[2]>4)return;
+    if(d.mode==='fight'){
+      const order=turnOrder(choice);
+      if(d.j[0]!==12||d.b[12]!==d.j[12]-1||!order.includes(d.b[8]))return;
+      if(healthOf(d.b,d.b[8])<=0||friendSlots.slice(choice.length).some(i=>healthOf(d.b,i)!==0))return;
+      if(d.b.slice(22).some((v,i)=>v!==(choice[i+1]??-1)+1))return;
+      if(order.some(i=>positionOf(d.b,i)<0||positionOf(d.b,i)>=63))return;
+      const occupied=order.filter(i=>healthOf(d.b,i)>0).map(i=>positionOf(d.b,i));
+      if(new Set(occupied).size!==occupied.length)return;
+    }
     if(![0,2,3].includes(d.b[15])||d.b[14]<0||d.b[14]>18)return;
     stats().set(d.j);army().set(d.b);mode=d.mode;
     if(legacy&&mode==='fight')army()[14]=w.amber_health(J);
-    selectAlly(choice);
+    selectParty(choice);
   }catch{}
 }
 function notify(text){
@@ -78,7 +89,7 @@ function hide(){
   if(dialog==='party'&&partyFromGate){encounter();return}
   dialog='';overlay.hidden=true;panel.replaceChildren();
   if(priorFocus?.isConnected)priorFocus.focus({preventScroll:true});
-  if(mode==='fight'&&!busy&&army()[8]>1&&!army()[10])advanceAI();
+  if(mode==='fight'&&!busy&&enemy(army()[8])&&!army()[10])advanceAI();
 }
 function support(){
   if(busy||dialog)return;
@@ -99,7 +110,7 @@ function help(){
   const mapHelp=north()?
     '<p class="left">Чтобы открыть путь к маяку, посетите обе жаровни. На каждый сигнальный огонь нужно <b>2 единицы древесины</b>. На день даётся четыре шага.</p><p class="left">В кузнице можно дважды улучшить каждую вещь. Чтобы усилить броню, сначала зажгите оба огня. На рынке можно получить золото, а у горячего источника — здоровье. За победу в первые <b>5 дней</b> получите три звезды.</p>':
     '<p class="left">Кипет ведёт отряд к Чёрной цитадели. Нажмите на точку, чтобы пройти к ней по дороге и забрать находки. Каждый переход стоит один шаг из четырёх за день.</p><p class="left">Соберите обе связки брёвен слева от реки. Для ремонта моста нужно 4 единицы древесины. Посетите мельницу ради ежедневного дохода и загляните в кузницу за улучшениями. Возьмите крепость за <b>4 дня</b>, чтобы получить три звезды.</p>';
-  const content=mode==='fight'?battleHelp():mapHelp+'<p class="left">Откройте <b>«Отряд»</b>, чтобы выбрать, кто будет сражаться вместе с Кипетом.</p>';
+  const content=mode==='fight'?battleHelp():mapHelp+'<p class="left">Откройте <b>«Отряд»</b> и выберите до четырёх спутников Кипета. Нажмите на портрет ещё раз, чтобы убрать бойца. Чем больше отряд, тем сильнее враги.</p>';
   modal('help',title,content+'<div class="under">Пробел — '+(mode==='map'?'завершить день':'пропустить ход')+' · Esc — закрыть окно</div><div class="actions">'+btn('ok','Понятно')+'</div>');
   click('ok',hide);
 }
@@ -127,7 +138,7 @@ function enterMap(begin){
   epoch++;busy=false;mode='map';hide();army().fill(0);setupMap();
   hero.style.transition='none';renderMap();void hero.offsetWidth;hero.style.transition='';save();
 }
-function face(i){return i===1?allyFace(companion):`<div class="tokenface p${i}"></div>`}
+function face(i){return friendSlots.includes(i)?allyFace(allyId(i)):`<div class="tokenface p${i}"></div>`}
 const valleySites=[
  [318,687,'Липовый дол','flag','Дом отряда'],
  [413,554,'Дровосек','wood','+2 древесины','+2'],
@@ -313,7 +324,8 @@ function encounter(){
   modal('encounter',north()?'Северный маяк':'Ворота цитадели',`<div class="badge"><div class="foe">${face(2)}</div><div class="foe">${face(3)}</div></div>
     <p>${intro}</p>
     <button type="button" class="action" id="switchAlly" aria-haspopup="dialog">
-      <span class="ally-mini">${face(1)}</span><span><b>${units[1]}</b><small>${allies[companion].role} · ${allies[companion].skill}</small></span><span class="price">Сменить</span>
+      <span class="party-faces">${party.map(id=>`<span class="ally-mini">${allyFace(id)}</span>`).join('')}</span>
+      <span><b>${partyNames()}</b><small>Спутники Кипета · ${party.length}/4</small></span><span class="price">Сменить</span>
     </button>
     <p><b>Усиления отряда</b> · +${w.amber_attack(J)} к урону, +${w.amber_health(J)} к здоровью</p>
     <div class="actions">${btn('cancel','К карте','alt')}${btn('engage','В бой!','cta',icon('swords')+'В бой!')}</div>`);

@@ -51,7 +51,7 @@ const {resolve}=require('node:path');
    assert(await p.locator('#loading').isVisible());
    assert.equal(await p.locator('#loadingStatus').innerText(),'Загрузка карты…');
    assert(await p.locator('#loadingProgress[role="progressbar"]').isVisible());
-   await p.locator('#loadingProgress[aria-valuemax="7"][aria-valuenow="6"]').waitFor();
+   await p.locator('#loadingProgress[aria-valuemax="8"][aria-valuenow="7"]').waitFor();
    assert(await p.locator('#retryLoad').isHidden());
    assert(await p.locator('#stage').evaluate(el=>el.inert));
    await p.keyboard.press('Tab');
@@ -108,27 +108,46 @@ const {resolve}=require('node:path');
    await checkSupport();
    await p.mouse.move(10,10);
    await shot('map');
-   const names=['Эфрейя','Медианн','Беатвичи','Гримг','Пеллата'];
-   const partyChoice=()=>p.evaluate(()=>companion);
-   assert.equal(await partyChoice(),0);
+   const names=['Эфрейя','Медианн','Беатвичи','Гримг','Пеллата','Деус','Палогач','Сильвия'];
+   const partyChoice=()=>p.evaluate(()=>[...party]);
+   const selected=()=>p.locator('.ally-option[aria-pressed="true"]').evaluateAll(els=>els.map(el=>Number(el.id.slice(4))));
+   const squad=[0,5,6,7];
+   const chooseSquad=async()=>{
+     for(const id of await selected())await click('#ally'+id);
+     for(const id of squad)await click('#ally'+id);
+     assert.deepEqual(await selected(),squad);
+   };
+   const unusedSlots=Array(9).fill(0);
+   assert.deepEqual(await partyChoice(),[0]);
    await click('#party');
    assert.deepEqual(await p.locator('.ally-option b').allTextContents(),names);
-   const portraits=await p.locator('.ally-photo .tokenface').evaluateAll(faces=>faces.map(el=>getComputedStyle(el).backgroundPosition));
-   assert.equal(new Set(portraits).size,5);
-   for(let id=0;id<5;id++){
+   const portraits=await p.locator('.ally-photo .tokenface').evaluateAll(faces=>new Set(faces.map(el=>{
+     const style=getComputedStyle(el);
+     return style.backgroundImage+' '+style.backgroundPosition;
+   })).size);
+   assert.equal(portraits,names.length);
+   assert.deepEqual(await selected(),[0]);
+   await click('#ally0');
+   assert(await p.locator('#pickAlly').isDisabled());
+   for(let id=0;id<names.length;id++){
      await click('#ally'+id);
-     assert.equal(await p.locator('#ally'+id).getAttribute('aria-pressed'),'true');
+     assert.deepEqual(await selected(),[id]);
      assert.match(await p.locator('#dossier').innerText(),/ОЗ/);
+     if(id===2){
+       assert.match(await p.locator('#dossier').innerText(),/Жрица-эльфийка/);
+       assert.match(await p.locator('#dossier').innerText(),/Дар света/);
+     }
+     await click('#ally'+id);
    }
-   await click('#ally2');
-   assert.match(await p.locator('#dossier').innerText(),/Жрица-эльфийка/);
-   assert.match(await p.locator('#dossier').innerText(),/Дар света/);
+   await chooseSquad();
    await p.mouse.move(10,10);await shot('party');
+   if(await p.locator('#ally1').isEnabled())await click('#ally1');
+   assert.deepEqual(await selected(),squad);
    await p.keyboard.press('Escape');
-   assert.equal(await partyChoice(),0);
-   await click('#party');await click('#ally1');await click('#pickAlly');
+   assert.deepEqual(await partyChoice(),[0]);
+   await click('#party');await click('#ally0');await click('#ally1');await click('#pickAlly');
    await p.reload();await ready();
-   assert.equal(await partyChoice(),1);
+   assert.deepEqual(await partyChoice(),[1]);
    assert.match(await p.locator('#party').getAttribute('aria-label'),/Медианн/);
    await walkTo(6);
    assert.equal((await locationState())[2],4);
@@ -142,9 +161,9 @@ const {resolve}=require('node:path');
    await end();await walkTo(8);await buy(1);await walkTo(10);
    await end();await walkTo(11);await buy(2);await walkTo(12);
    await click('#switchAlly');await click('#ally3');await click('#cancel');
-   assert.equal(await partyChoice(),1);
-   await click('#switchAlly');await click('#ally0');await click('#pickAlly');
-   assert.equal(await partyChoice(),0);
+   assert.deepEqual(await partyChoice(),[1]);
+   await click('#switchAlly');await click('#ally1');await click('#ally0');await click('#pickAlly');
+   assert.deepEqual(await partyChoice(),[0]);
    assert.match(await p.locator('#switchAlly').innerText(),/Эфрейя/);
    await shot('encounter');
    await click('#engage');
@@ -160,7 +179,7 @@ const {resolve}=require('node:path');
        ['#u0 .p0','.queueface .p0','.roster .p0'].every(s=>portrait(s)===leader) &&
        portrait('#u1 .p1')!==leader;
    }),true);
-   assert.deepEqual(await battleState(),[19,37,25,43,42,30,19,32,0,1,0,3,0,0,12,0]);
+   assert.deepEqual(await battleState(),[19,37,25,43,42,30,19,32,0,1,0,3,0,0,12,0,...unusedSlots]);
    await cell(22);
    const savedBattle=await battleState();
    await p.evaluate(()=>sessionStorage.setItem('qa.loader','hold'));
@@ -187,7 +206,8 @@ const {resolve}=require('node:path');
    })));
    await p.reload();await ready();
    assert.deepEqual(await locationState(),[...victory.slice(0,12),1,0,0]);
-   assert.deepEqual(await battleState(),[...finalBattle.slice(0,12),0,0,12,0]);
+   assert.deepEqual(await battleState(),[...finalBattle.slice(0,12),0,0,12,0,...unusedSlots]);
+   assert.deepEqual(await partyChoice(),[0]);
    await click('#nextLevel');
    await p.locator('#stage.north #spot1').waitFor();
    const northStart=await locationState();
@@ -219,7 +239,7 @@ const {resolve}=require('node:path');
    assert.deepEqual((await locationState()).slice(8,11),[2,2,2]);
    await click('#engage');
    await p.locator('#stage.north.combat #cell31').waitFor();
-   assert.deepEqual(await battleState(),[28,10,33,52,48,36,26,44,0,1,0,6,1,0,18,0]);
+   assert.deepEqual(await battleState(),[28,10,33,52,48,36,26,44,0,1,0,6,1,0,18,0,...unusedSlots]);
    await p.mouse.move(10,10);
    await shot('ice');
    await cell(31);
@@ -231,6 +251,7 @@ const {resolve}=require('node:path');
    await p.reload();await ready();
    await p.locator('#stage.north.combat #cell33').waitFor();
    assert.deepEqual(await battleState(),iceBattle);
+   assert.deepEqual(await partyChoice(),[0]);
    await focusWolfThenGuardian();
    assert.equal((await battleState())[9],4);
    assert.deepEqual((await locationState()).slice(11,14),[3,2,3]);
@@ -239,10 +260,16 @@ const {resolve}=require('node:path');
    assert.equal((await locationState())[12],1);
    assert.deepEqual((await locationState()).slice(0,5),[0,1,4,50,0]);
    await walkTo(4);await walkTo(12);await end();await walkTo(12);
-   await click('#switchAlly');await click('#ally4');await click('#pickAlly');await click('#engage');
-   assert.equal((await battleState())[13],4);
+   await click('#switchAlly');await click('#ally0');await click('#ally4');await click('#pickAlly');await click('#engage');
+   const pellataBattle=await battleState();
+   assert.equal(pellataBattle[13],4);
+   // The previous release saved a single companion and 16 battle fields.
+   await p.evaluate(()=>localStorage.setItem(saveKey,JSON.stringify({
+     mode,j:[...stats()],b:[...army()].slice(0,16),companion:4
+   })));
    await p.reload();await ready();
-   assert.equal(await partyChoice(),4);
+   assert.deepEqual(await battleState(),pellataBattle);
+   assert.deepEqual(await partyChoice(),[4]);
    assert.match(await p.locator('.queueface').nth(1).getAttribute('title'),/Пеллата/);
    assert(await p.locator('#u1 .ally4').isVisible());
    await click('#retreat');await click('#leave');
@@ -257,9 +284,9 @@ const {resolve}=require('node:path');
    await click('#again');await click('#fresh');
    await p.setViewportSize({width:1280,height:720});await shot('wide');
    await p.setViewportSize({width:430,height:860});await shot('portrait');
-   await click('#party');await click('#ally2');await shot('party-mobile');await click('#pickAlly');
+   await click('#party');await chooseSquad();await shot('party-mobile');await click('#pickAlly');
    await click('#levels');await click('#select2');await click('#confirmLevel');
-   assert.equal(await partyChoice(),2);
+   assert.deepEqual(await partyChoice(),squad);
    await p.locator('#stage.north #spot1').waitFor();
    const directStart=await locationState();
    assert.equal(directStart[12],2);
@@ -268,7 +295,58 @@ const {resolve}=require('node:path');
    await click('#again');await click('#fresh');
    assert.deepEqual(await locationState(),directStart);
    assert(await p.locator('#stage.north #spot1').isVisible());
+   assert.deepEqual(await partyChoice(),squad);
+   await p.setViewportSize({width:1440,height:900});
+   await walkTo(4);await walkTo(8);await end();await walkTo(8);
+   await end();await walkTo(12);await click('#engage');await idle();
+   const fullBattle=await battleState();
+   assert.equal(fullBattle.length,25);
+   assert.equal(fullBattle[13],squad[0]);
+   assert.deepEqual(fullBattle.slice(22),squad.slice(1).map(id=>id+1));
+   assert.equal(new Set([...fullBattle.slice(0,4),...fullBattle.slice(16,19)]).size,7);
+   assert([...fullBattle.slice(4,8),...fullBattle.slice(19,22)].every(hp=>hp>0));
+   for(let i=0;i<7;i++)assert(await p.locator('#u'+i).isVisible());
+   const allyUnits=[1,4,5,6];
+   for(const [slot,id] of squad.entries()){
+     assert(await p.locator('#u'+allyUnits[slot]+' .ally'+id).isVisible());
+     assert((await p.locator('.queueface').nth(slot+1).getAttribute('title')).includes(names[id]));
+   }
+   await p.mouse.move(10,10);await shot('squad');
+   for(const unit of [0,...allyUnits]){
+     const turn=await battleState();
+     assert.equal(turn[8],unit);
+     if(unit===5){
+       await p.reload();await ready();await p.locator('#u5').waitFor();
+       assert.deepEqual(await battleState(),turn);
+       assert.deepEqual(await partyChoice(),squad);
+     }
+     const activeName=unit===0?'Кипет':names[squad[allyUnits.indexOf(unit)]];
+     assert.equal(await p.locator('.roster .stats b').innerText(),activeName);
+     if(unit===1||unit===6){
+       // Both archers can shoot the wolf from their starting cells.
+       await cell(turn[2]);
+       assert((await battleState())[6]<turn[6]);
+     }else{
+       const position=unit===0?0:16+unit-4;
+       await cell(turn[position]+1);
+       assert.equal((await battleState())[position],turn[position]+1);
+     }
+   }
+   assert.deepEqual((await battleState()).slice(8,11),[0,2,0]);
+   // Downsize after retreat, with a different leader and reversed selection order.
+   await click('#retreat');await click('#leave');
+   await walkTo(12);await click('#switchAlly');
+   for(const id of [...squad,7,2])await click('#ally'+id);
+   assert.equal(await p.locator('#ally7 .order').innerText(),'1');
+   assert.equal(await p.locator('#ally2 .order').innerText(),'2');
+   await click('#pickAlly');await click('#engage');
+   assert.deepEqual(await partyChoice(),[7,2]);
+   assert.equal(await p.locator('.queueface').count(),5);
+   assert(await p.locator('#u1 .ally7').isVisible());
+   assert(await p.locator('#u4 .ally2').isVisible());
+   assert(await p.locator('#u5').isHidden());
+   assert(await p.locator('#u6').isHidden());
    assert.deepEqual(errors,[]);
-   console.log('PASS: loading, support, five companions, party selection, legacy saves, armor, northern fires, both map & battle reloads, both victories, retreat, defeat, retry, level selection and restart');
+   console.log('PASS: loading, support, eight companions, four-companion battle and reload, party selection, legacy saves, armor, northern fires, both map & battle reloads, both victories, retreat, defeat, retry, level selection and restart');
  } finally {await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1;});

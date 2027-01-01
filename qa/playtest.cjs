@@ -120,6 +120,9 @@ const {resolve}=require('node:path');
      assert.equal(await p.locator('#ally'+id).getAttribute('aria-pressed'),'true');
      assert.match(await p.locator('#dossier').innerText(),/ОЗ/);
    }
+   await click('#ally2');
+   assert.match(await p.locator('#dossier').innerText(),/Жрица-эльфийка/);
+   assert.match(await p.locator('#dossier').innerText(),/Дар света/);
    await p.mouse.move(10,10);await shot('party');
    await p.keyboard.press('Escape');
    assert.equal(await partyChoice(),0);

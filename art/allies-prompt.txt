@@ -6,3 +6,5 @@ BOTTOM LEFT. Grimg the adult male mountain warrior with a rugged broad face, sto
 BOTTOM MIDDLE. Pellata the adult elven woman mage of the roots with a prominent long pointed ear, lavender-white hair, intricate antler-shaped diadem of living twisted twigs and bright leaves, amethyst garment. Bright green magic and leafy motes, saturated violet background.
 BOTTOM RIGHT. A still life: elegant fantasy coat of arms for this group of heroes. A single winged golden eight-point compass rose set with a burning orange amber jewel, on dark petrol green richly draped velvet. No person, no text.
 Exact regular grid, every row is equally tall and every column equally wide, square tiles.
+
+Atlas update. The top-right portrait was replaced with the elven priestess from beatvichi.png, packed into the same 512 × 512 slot. See beatvichi-prompt.txt for the new portrait.

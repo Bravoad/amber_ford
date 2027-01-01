@@ -43,9 +43,13 @@ function clearTip(){tip.hidden=true;$$('.road.active,.road.beyond').forEach(p=>p
 function click(id,fn){const el=$('#'+id);if(el)el.onclick=fn}
 function btn(id,label,cls='cta',inner=label){return `<button type="button" class="${cls}" id="${id}" aria-label="${label}" title="${label}">${inner}</button>`}
 function tools(){
-  return `<div class="tools">${btn('help','Как играть','disk trim','?')}${btn('again','Начать заново','disk trim','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a8.3 8.3 0 1 1 1.7 7M4 4v6h6"/></svg>')}</div>`;
+  return `<div class="tools">
+    ${btn('support','Поддержать','disk trim',icon('heart')+'<span>Поддержать</span>')}
+    ${btn('help','Как играть','disk trim','?')}
+    ${btn('again','Начать заново','disk trim','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a8.3 8.3 0 1 1 1.7 7M4 4v6h6"/></svg>')}
+  </div>`;
 }
-function bindTools(){click('help',help);click('again',restart)}
+function bindTools(){click('support',support);click('help',help);click('again',restart)}
 function modal(name,title,content,closable=true){
   if(!dialog)priorFocus=document.activeElement;
   dialog=name;clearTip();$('#notes').replaceChildren();
@@ -59,6 +63,19 @@ function hide(){
   dialog='';overlay.hidden=true;panel.replaceChildren();
   if(priorFocus?.isConnected)priorFocus.focus({preventScroll:true});
   if(mode==='fight'&&!busy&&army()[8]>1&&!army()[10])advanceAI();
+}
+function support(){
+  if(busy||dialog)return;
+  const link=url=>`<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`;
+  modal('support','СПОСОБЫ ПОДДЕРЖАТЬ МЕНЯ ФИНАНСОВО:',`
+    <div class="support">
+      <p><b>Отправить донат вне стримов:</b>
+        ${link('https://www.donationalerts.com/r/bravoad')}</p>
+      <p><b>Эксклюзивный контент:</b>
+        ${link('https://boosty.to/bravoad')}</p>
+    </div>
+    <div class="actions">${btn('ok','Вернуться в игру')}</div>`);
+  click('ok',hide);
 }
 function help(){
   if(busy||dialog)return;
@@ -137,7 +154,7 @@ function renderMap(){ stage.classList.remove('combat');
   const sep='<div class="divider"></div>';
   topBar.innerHTML=`<div class="title trim">${icon('gem')}Янтарный брод</div>
     <div class="ledger trim">${res('gold',gold,'Золото')}${sep}${res('wood',wood,'Древесина')}${sep}${res('amber',crystal,'Янтарь')}</div>
-    <div class="row"><div class="day trim">${icon('sun')}День ${day}</div>${tools()}</div>`;
+    <div class="row"><div class="day trim">${day<100?icon('sun'):''}День ${day}</div>${tools()}</div>`;
   const progress=pos===12?'Войти в цитадель':bridge?'Захватите цитадель':wood>=4?'Восстановите мост':'Соберите древесину · '+wood+'/4';
   const sub=pos===12?'Нажмите здесь, чтобы начать бой':!moves?'Пора завершить день':bridge?'Усильте отряд или идите в бой':wood>=4?'Нажмите на мост для переправы':'Выберите связку брёвен на карте';
   const ready=(!sword&&gold>=150)||(!armor&&bridge&&wood>=3)||(!rune&&crystal>=3);

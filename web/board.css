@@ -76,6 +76,11 @@
  .token .hp{font-size:1.52cqw}
  .queueface{width:4.7cqw;height:4.7cqw}
 }
+@media(4/5 < aspect-ratio <= 1/1){
+ #top .ledger{position:relative;left:auto;transform:none}
+ .ledger span{min-width:9cqw;font-size:2.1cqw}
+ .day{font-size:2.1cqw}
+}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}.cta.ready,.token.target:after,.shaken{animation:none}}
 #hero{transition:none}
 .quest.gate{cursor:pointer;box-shadow:0 0 .65cqw #ffe389, inset 0 0 0 .15cqw #533f24}

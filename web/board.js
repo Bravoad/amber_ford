@@ -132,10 +132,10 @@ function resultScreen(){
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&dialog&&dialog!=='result'){hide();return}
   if(dialog&&e.key==='Tab'){
-    const items=[...panel.querySelectorAll('button:not(:disabled)')];
+    const items=[...panel.querySelectorAll('button:not(:disabled), a[href]')];
     const index=items.indexOf(document.activeElement);
     const next=(index+(e.shiftKey?-1:1)+items.length)%items.length;
-    items[next]?.focus({preventScroll:true});e.preventDefault();return;
+    items[next]?.focus();e.preventDefault();return;
   }
   if(e.code==='Space'&&!dialog&&!busy&&!e.repeat){
     e.preventDefault();if(mode==='map')endDay();else playerTurn(-1);

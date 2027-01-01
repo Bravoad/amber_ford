@@ -12,7 +12,7 @@ body:before{content:"";position:absolute;inset:0;background:radial-gradient(elli
 [hidden]{display:none!important}
 button{color:inherit;font:inherit;cursor:pointer;background:none;padding:0;border:0;touch-action:manipulation;user-select:none;transition:filter .15s,transform .15s}
 button:hover:not(:disabled){filter:brightness(1.16)}
-button:focus-visible{outline:2px solid #fff9bb;outline-offset:3px}
+button:focus-visible,a:focus-visible{outline:2px solid #fff9bb;outline-offset:3px}
 button:active:not(:disabled){transform:translateY(1px)}
 button:disabled{cursor:default}
 #stage{width:min(100vw,185dvh);height:min(100dvh,68vw);container-type:inline-size;position:relative;box-shadow:0 10px 8vw #000}
@@ -39,6 +39,11 @@ button:disabled{cursor:default}
 .tools{gap:.65cqw}
 .disk{border-radius:50%;width:3.38cqw;height:3.38cqw;justify-content:center;color:#ffdd93;font-weight:bold;font-size:2cqw;text-shadow:0 .12cqw .12cqw #000}
 .disk svg{height:1.83cqw;width:1.83cqw}
+#support span{display:none}
+@media(aspect-ratio > 1/1){
+ #support{width:auto;border-radius:.55cqw;gap:.45cqw;padding:0 .9cqw;font-size:1.23cqw}
+ #support span{display:inline}
+}
 .ledger,.queue{position:absolute;left:50%;transform:translateX(-50%);justify-content:center;gap:0;padding:0 .95cqw}
 .ledger:before,.ledger:after,.quest:before,.quest:after{content:"";display:block;width:.64cqw;height:.64cqw;position:absolute;top:50%;left:-.47cqw;transform:translateY(-50%) rotate(45deg);background:#ad7a34;border:.1cqw solid #ffdc84;box-shadow:0 0 0 .15cqw #302517}
 .ledger:after,.quest:after{left:auto;right:-.47cqw}
@@ -106,6 +111,14 @@ button:disabled{cursor:default}
 #panel p b{color:#ffdc94}
 #panel>.ico{width:5.4cqw;height:5.4cqw;margin:0 auto .8cqw}
 #panel p.left{text-align:left}
+#panel:has(.support) h2{font-size:1.85cqw;text-wrap:balance;line-height:1.2}
+.support{user-select:text;-webkit-user-select:text}
+.support p+p{border-top:1px solid #dcb76d55;padding-top:.7em}
+.support b{display:block}
+.support a{color:var(--mint);text-decoration:underline;text-underline-offset:.18em;overflow-wrap:anywhere}
+.support a:hover{color:#fff7ce}
+@media(max-aspect-ratio:1/1){#panel:has(.support) h2{font-size:3cqw}}
+@media(max-aspect-ratio:4/5){#panel:has(.support) h2{font-size:4.25cqw}}
 #panel .close{position:absolute;top:.7cqw;right:1cqw;font:2.1cqw/1 var(--body);color:#e4c893}
 #panel .actions{gap:1.25cqw;justify-content:center;margin-top:1.75cqw}
 #panel .cta,.alt{min-height:3.75cqw;font-size:1.32cqw;padding:.5cqw 1.4cqw}
@@ -200,6 +213,11 @@ button:disabled{cursor:default}
  #tip small{max-width:36cqw}
  .token .hp{font-size:1.52cqw}
  .queueface{width:4.7cqw;height:4.7cqw}
+}
+@media(4/5 < aspect-ratio <= 1/1){
+ #top .ledger{position:relative;left:auto;transform:none}
+ .ledger span{min-width:9cqw;font-size:2.1cqw}
+ .day{font-size:2.1cqw}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}.cta.ready,.token.target:after,.shaken{animation:none}}
 #hero{transition:none}
@@ -539,9 +557,13 @@ function clearTip(){tip.hidden=true;$$('.road.active,.road.beyond').forEach(p=>p
 function click(id,fn){const el=$('#'+id);if(el)el.onclick=fn}
 function btn(id,label,cls='cta',inner=label){return `<button type="button" class="${cls}" id="${id}" aria-label="${label}" title="${label}">${inner}</button>`}
 function tools(){
-  return `<div class="tools">${btn('help','Как играть','disk trim','?')}${btn('again','Начать заново','disk trim','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a8.3 8.3 0 1 1 1.7 7M4 4v6h6"/></svg>')}</div>`;
+  return `<div class="tools">
+    ${btn('support','Поддержать','disk trim',icon('heart')+'<span>Поддержать</span>')}
+    ${btn('help','Как играть','disk trim','?')}
+    ${btn('again','Начать заново','disk trim','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10a8.3 8.3 0 1 1 1.7 7M4 4v6h6"/></svg>')}
+  </div>`;
 }
-function bindTools(){click('help',help);click('again',restart)}
+function bindTools(){click('support',support);click('help',help);click('again',restart)}
 function modal(name,title,content,closable=true){
   if(!dialog)priorFocus=document.activeElement;
   dialog=name;clearTip();$('#notes').replaceChildren();
@@ -555,6 +577,19 @@ function hide(){
   dialog='';overlay.hidden=true;panel.replaceChildren();
   if(priorFocus?.isConnected)priorFocus.focus({preventScroll:true});
   if(mode==='fight'&&!busy&&army()[8]>1&&!army()[10])advanceAI();
+}
+function support(){
+  if(busy||dialog)return;
+  const link=url=>`<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`;
+  modal('support','СПОСОБЫ ПОДДЕРЖАТЬ МЕНЯ ФИНАНСОВО:',`
+    <div class="support">
+      <p><b>Отправить донат вне стримов:</b>
+        ${link('https://www.donationalerts.com/r/bravoad')}</p>
+      <p><b>Эксклюзивный контент:</b>
+        ${link('https://boosty.to/bravoad')}</p>
+    </div>
+    <div class="actions">${btn('ok','Вернуться в игру')}</div>`);
+  click('ok',hide);
 }
 function help(){
   if(busy||dialog)return;
@@ -633,7 +668,7 @@ function renderMap(){ stage.classList.remove('combat');
   const sep='<div class="divider"></div>';
   topBar.innerHTML=`<div class="title trim">${icon('gem')}Янтарный брод</div>
     <div class="ledger trim">${res('gold',gold,'Золото')}${sep}${res('wood',wood,'Древесина')}${sep}${res('amber',crystal,'Янтарь')}</div>
-    <div class="row"><div class="day trim">${icon('sun')}День ${day}</div>${tools()}</div>`;
+    <div class="row"><div class="day trim">${day<100?icon('sun'):''}День ${day}</div>${tools()}</div>`;
   const progress=pos===12?'Войти в цитадель':bridge?'Захватите цитадель':wood>=4?'Восстановите мост':'Соберите древесину · '+wood+'/4';
   const sub=pos===12?'Нажмите здесь, чтобы начать бой':!moves?'Пора завершить день':bridge?'Усильте отряд или идите в бой':wood>=4?'Нажмите на мост для переправы':'Выберите связку брёвен на карте';
   const ready=(!sword&&gold>=150)||(!armor&&bridge&&wood>=3)||(!rune&&crystal>=3);
@@ -838,10 +873,10 @@ function resultScreen(){
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&dialog&&dialog!=='result'){hide();return}
   if(dialog&&e.key==='Tab'){
-    const items=[...panel.querySelectorAll('button:not(:disabled)')];
+    const items=[...panel.querySelectorAll('button:not(:disabled), a[href]')];
     const index=items.indexOf(document.activeElement);
     const next=(index+(e.shiftKey?-1:1)+items.length)%items.length;
-    items[next]?.focus({preventScroll:true});e.preventDefault();return;
+    items[next]?.focus();e.preventDefault();return;
   }
   if(e.code==='Space'&&!dialog&&!busy&&!e.repeat){
     e.preventDefault();if(mode==='map')endDay();else playerTurn(-1);

@@ -26,7 +26,36 @@ const {resolve}=require('node:path');
      assert.match(await p.locator('#panel').innerText(),/Кипет/);
      await click('#ok');
    };
+   const checkSupport=async()=>{
+     const state=()=>p.evaluate(()=>[mode,...stats(),...army()]);
+     const before=await state();
+     await click('#support');
+     assert.equal(await p.locator('#modalTitle').textContent(),'СПОСОБЫ ПОДДЕРЖАТЬ МЕНЯ ФИНАНСОВО:');
+     const rows=p.locator('#panel .support > p');
+     assert.equal(await rows.count(),2);
+     assert(await rows.evaluateAll(items=>items.every(row=>row.querySelector('a[href]'))));
+     assert(await p.locator('#panel').evaluate(el=>!/\b(?:\d{4}[\s-]*){3}\d{4}\b/.test(el.textContent)));
+     const links=p.locator('#panel a[href]');
+     const urls=['https://www.donationalerts.com/r/bravoad','https://boosty.to/bravoad'];
+     assert.deepEqual(await links.evaluateAll(items=>items.map(a=>a.href)),urls);
+     assert(await links.evaluateAll(items=>items.every(a=>a.target==='_blank' &&
+       a.relList.contains('noopener') && a.relList.contains('noreferrer'))));
+     await p.locator('#close').focus();
+     const visited=[];
+     const count=await p.locator('#panel button:enabled, #panel a[href]').count();
+     for(let i=0;i<count;i++){
+       await p.keyboard.press('Tab');
+       const href=await p.evaluate(()=>document.activeElement.href);
+       if(href)visited.push(href);
+     }
+     assert.deepEqual(visited,urls);
+     await p.keyboard.press('Escape');
+     assert(await p.locator('#overlay').isHidden());
+     assert(await p.locator('#support').evaluate(el=>document.activeElement===el));
+     assert.deepEqual(await state(),before);
+   };
    await checkLeader();
+   await checkSupport();
    await p.mouse.move(10,10);
    await shot('map');
    await walkTo(6);
@@ -43,6 +72,7 @@ const {resolve}=require('node:path');
    await shot('encounter');
    await click('#engage');
    await checkLeader();
+   await checkSupport();
    assert.match(await p.locator('.queueface').first().getAttribute('title'),/^Кипет ·/);
    await p.locator('#cell19').hover();
    assert.match(await p.locator('#tip').innerText(),/^Кипет ·/);
@@ -84,6 +114,6 @@ const {resolve}=require('node:path');
    await p.setViewportSize({width:1280,height:720});await shot('wide');
    await p.setViewportSize({width:430,height:860});await shot('portrait');
    assert.deepEqual(errors,[]);
-   console.log('PASS: locked bridge, loot, forge, day income, map & battle reload, full upgrades, victory, restart, retreat, defeat and retry');
+   console.log('PASS: support on map & in battle, locked bridge, loot, forge, day income, map & battle reload, full upgrades, victory, restart, retreat, defeat and retry');
  } finally {await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1;});

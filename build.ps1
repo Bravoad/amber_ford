@@ -1,4 +1,5 @@
-# Build an offline edition with the official Blood compiler and PowerShell.
+# The offline edition is self-contained. -Pages also creates the public site in dist/.
+param([switch]$Pages)
 $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath $PSScriptRoot
 try {
@@ -27,9 +28,21 @@ try {
     $scripts = 'party','crown','gardens','map','board' | ForEach-Object { Read-AmberText "web/$_.js" }
     $page = $page.Replace('/*RULES*/', ($scripts -join "`n"))
     $page = $page.Replace('/*WASM*/', (Read-AmberData 'game.wasm'))
-    foreach($asset in 'arena','valley','north','ice','portraits','kipet','allies','recruits','crown','caldera','monsters','gardens','terrace','court'){
-        $page = $page.Replace('/*'+$asset.ToUpperInvariant()+'*/','data:image/png;base64,'+(Read-AmberData "art/$asset.png"))
+    $site = $page.Replace('{{GUIDE}}','guide.html').Replace('{{ICON}}','favicon.svg')
+    $page = $page.Replace('{{GUIDE}}','https://bravoad.github.io/amber_ford/guide.html')
+    $page = $page.Replace('{{ICON}}','data:image/svg+xml;base64,'+(Read-AmberData 'web/favicon.svg'))
+    $assets = 'arena','valley','north','ice','portraits','kipet','allies','recruits','crown','caldera','monsters','gardens','terrace','court'
+    foreach($asset in $assets){
+        $token = '/*'+$asset.ToUpperInvariant()+'*/'
+        $site = $site.Replace($token,"art/$asset.webp")
+        $page = $page.Replace($token,'data:image/png;base64,'+(Read-AmberData "art/$asset.png"))
     }
     [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'index.html'),$page.Replace("`r`n","`n"),[Text.UTF8Encoding]::new($false))
     Write-Host 'Open index.html in your browser.'
+    if ($Pages) {
+        node web/pages.cjs @assets
+        if ($LASTEXITCODE) {throw 'Web asset build failed'}
+        [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'dist/index.html'),$site.Replace("`r`n","`n"),[Text.UTF8Encoding]::new($false))
+        Write-Host 'GitHub Pages site built in dist/.'
+    }
 } finally {Pop-Location}

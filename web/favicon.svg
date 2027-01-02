@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" stroke-linejoin="round">
+  <rect x="1" y="1" width="46" height="46" rx="12" fill="#112d2b" stroke="#d89a42" stroke-width="2"/>
+  <g id="point">
+    <path fill="#d28326" d="M17 19 24 3 31 19 24 25Z"/>
+    <path fill="#ffe9a3" d="M17 19 24 3V25Z"/>
+  </g>
+  <use href="#point" transform="rotate(90 24 24)"/>
+  <use href="#point" transform="rotate(180 24 24)"/>
+  <use href="#point" transform="rotate(270 24 24)"/>
+  <path fill="#ff7816" stroke="#ffed99" stroke-width="2" d="M24 12 35 19V29L24 36 13 29V19Z"/>
+  <path fill="#ffd554" d="M15 20 24 14 32 20 24 25Z"/>
+  <path fill="#bc2818" d="M24 25 33 20V28L24 33Z"/>
+</svg>

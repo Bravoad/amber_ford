@@ -4,7 +4,43 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101e20">
-<title>Янтарный брод • Тактическая стратегия</title>
+<title>Янтарный брод — играть бесплатно в пошаговую стратегию онлайн</title>
+<meta name="description" content="Соберите отряд Кипета и пройдите четыре главы фэнтези-стратегии «Янтарный брод». Исследуйте карту и сражайтесь в пошаговых боях прямо в браузере без регистрации.">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="https://bravoad.github.io/amber_ford/">
+<link rel="icon" type="image/svg+xml" sizes="any" href="{{ICON}}">
+<link rel="sitemap" type="application/xml" href="https://bravoad.github.io/amber_ford/sitemap.xml">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ru_RU">
+<meta property="og:site_name" content="Янтарный брод">
+<meta property="og:url" content="https://bravoad.github.io/amber_ford/">
+<meta property="og:title" content="Янтарный брод — пошаговая стратегия в браузере">
+<meta property="og:description" content="Кого возьмёте в отряд Кипета? Выберите до четырёх спутников и пройдите путь от Чёрной цитадели до Садов Луны. Играйте бесплатно без регистрации.">
+<meta property="og:image" content="https://bravoad.github.io/amber_ford/preview.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1440">
+<meta property="og:image:height" content="900">
+<meta property="og:image:alt" content="Кипет у Липового дола на карте первой главы «Янтарного брода»">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "VideoGame",
+  "@id": "https://bravoad.github.io/amber_ford/#game",
+  "name": "Янтарный брод",
+  "url": "https://bravoad.github.io/amber_ford/",
+  "description": "Бесплатная пошаговая стратегия на русском языке. Кипет с отрядом исследует карту, собирает ресурсы и сражается с врагами на шестиугольном поле в четырёх главах кампании.",
+  "image": "https://bravoad.github.io/amber_ford/preview.jpg",
+  "screenshot": "https://bravoad.github.io/amber_ford/preview.jpg",
+  "inLanguage": "ru",
+  "genre": ["Пошаговая стратегия", "Фэнтези"],
+  "gamePlatform": "Веб-браузер",
+  "playMode": "https://schema.org/SinglePlayer",
+  "applicationCategory": "GameApplication",
+  "isAccessibleForFree": true,
+  "gameTip": {"@type": "CreativeWork", "name": "Как пройти все четыре главы", "url": "https://bravoad.github.io/amber_ford/guide.html"}
+}
+</script>
 <style>/*THEME*/</style>
 <style id="art"></style>
 </head>
@@ -13,12 +49,14 @@
   <section class="load-window trim" aria-labelledby="loadingTitle">
     <div id="loadingGem" aria-hidden="true"></div>
     <h1 id="loadingTitle">Янтарный брод</h1>
+    <p class="intro">Бесплатная пошаговая стратегия в браузере. Соберите отряд Кипета и пройдите четыре главы от Чёрной цитадели до Садов Луны.</p>
     <div id="loadingProgress" role="progressbar" aria-labelledby="loadingStatus" aria-valuemin="0" aria-valuemax="14" aria-valuenow="0">
       <div class="load-track"><i></i></div>
     </div>
     <div id="loadingStatus" role="status">Загрузка карты…</div>
     <button id="retryLoad" type="button" hidden>Повторить загрузку</button>
-    <noscript>Для запуска игры включите JavaScript.</noscript>
+    <noscript>Для запуска игры включите JavaScript. Руководство доступно и без него.</noscript>
+    <a id="guideLink" class="guide-link" href="{{GUIDE}}" target="_blank" rel="noopener">Как пройти все четыре главы</a>
   </section>
 </div>
 <main id="stage" aria-label="Янтарный брод" aria-busy="true" inert>
@@ -46,7 +84,7 @@
 const binary = '/*WASM*/';
 /*RULES*/
 </script>
-<!-- Keep large data URLs after the first screen. Start decoding as each arrives. -->
+<!-- Start decoding artwork as each reference arrives. -->
 <script>loadArt('#stage:not(.north,.crown,.gardens) #map, #select1, #loading:not(.north,.crown,.gardens,.battle)::before','/*VALLEY*/')</script>
 <script>loadArt('.north #map, #select2, #loading.north:not(.battle)::before','/*NORTH*/')</script>
 <script>loadArt('#stage:not(.north,.crown,.gardens) #arena, #loading.battle:not(.north,.crown,.gardens)::before','/*ARENA*/')</script>

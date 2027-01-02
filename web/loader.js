@@ -1,4 +1,4 @@
-// The first screen is live before the parser reaches any of the embedded PNGs.
+// The first screen is live before the parser reaches any of the artwork.
 const loadArt=(()=>{
   const cover=document.getElementById('loading'), progress=document.getElementById('loadingProgress');
   const retry=document.getElementById('retryLoad'), sheet=document.getElementById('art').sheet;

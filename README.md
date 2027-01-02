@@ -2,7 +2,7 @@
 
 Пошаговая стратегия на русском языке. Соберите отряд Кипета, возьмите Чёрную цитадель, зажгите Северный маяк, одолейте дракона Варгоса и освободите Сады Луны. За четыре уровня можно получить 12 звёзд.
 
-**[Играть в браузере](https://bravoad.github.io/amber_ford/)** · [Скачать игру и исходники в ZIP](https://github.com/Bravoad/amber_ford/archive/refs/heads/main.zip)
+**[Играть в браузере](https://bravoad.github.io/amber_ford/)** · [Прохождение четырёх глав](https://bravoad.github.io/amber_ford/guide.html) · [Скачать игру и исходники в ZIP](https://github.com/Bravoad/amber_ford/archive/refs/heads/main.zip)
 
 Для игры без интернета распакуйте архив и откройте `index.html` в Edge или Chrome. Достаточно этого одного файла. Устанавливать Blood не нужно.
 
@@ -125,6 +125,21 @@
 | [qa/playtest.cjs](qa/playtest.cjs) | Автоматическое прохождение в Edge через Playwright |
 
 Для повторения проверки интерфейса нужен Node.js с доступным модулем playwright и установленный Edge. Запустите `node qa/playtest.cjs`. Чтобы дополнительно записать снимки экрана, перед запуском задайте `$env:AMBER_SHOTS = '1'`. Тест использует отдельный профиль браузера.
+
+### Сборка для GitHub Pages
+
+Веб-версия запускается по прежнему адресу [Янтарного брода](https://bravoad.github.io/amber_ford/), поэтому игроки сохраняют доступ к партии в своём браузере. Для её сборки дополнительно нужны Node.js и модуль `sharp`. Для проверок установите Playwright и Edge.
+
+```powershell
+npm install --no-save --package-lock=false sharp playwright
+.\build.ps1 -Pages
+node qa/seo.cjs
+node qa/playtest.cjs --pages
+```
+
+Публикуйте содержимое папки `dist/` в корне ветки `gh-pages` вместе с `.nojekyll`. Скрипт [web/pages.cjs](web/pages.cjs) кодирует иллюстрации в WebP и готовит превью из снимка первой карты. Правьте разметку в [web/layout.html](web/layout.html) и [web/guide.html](web/guide.html). Веб-версия использует отдельные файлы графики, а `index.html` в корне `main` по-прежнему работает автономно.
+
+В [карте сайта](https://bravoad.github.io/amber_ford/sitemap.xml) перечислены постоянные адреса игры и руководства. При обновлении сайта сохраняйте ранее опубликованный файл подтверждения IndexNow в папке игры. Проверить опубликованные страницы можно командой `node qa/seo.cjs https://bravoad.github.io/amber_ford/`.
 
 ## Иллюстрации
 

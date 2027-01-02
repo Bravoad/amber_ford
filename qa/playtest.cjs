@@ -129,21 +129,22 @@ const {resolve}=require('node:path');
      await p.locator('#loading').waitFor({state:'hidden'});
      assert.equal(await p.locator('#stage').evaluate(el=>el.inert),false);
    };
-   // Intercept only the first embedded PNG on the designated navigation.
+   // Block just the first illustration in either edition.
    await p.addInitScript(()=>{
      const test=sessionStorage.getItem('qa.loader')??'hold';
      if(test==='normal')return;
      sessionStorage.setItem('qa.loader','normal');
      const decode=Image.prototype.decode;
      Image.prototype.decode=async function(){
-       if(!this.src.startsWith('data:image/png'))return decode.call(this);
+       if(!this.src.startsWith('data:image/png')&&!this.src.endsWith('.webp'))return decode.call(this);
        Image.prototype.decode=decode;
-       if(test==='fail')throw new Error('Simulated PNG decode failure');
+       if(test==='fail')throw new Error('Simulated image decode failure');
        await new Promise(resolve=>{window.releasePng=resolve});
        return decode.call(this);
      };
    });
-   await p.goto(pathToFileURL(resolve(__dirname,'../index.html')).href);
+   const edition=process.argv.includes('--pages')?'../dist/index.html':'../index.html';
+   await p.goto(pathToFileURL(resolve(__dirname,edition)).href);
    await p.waitForFunction(()=>typeof window.releasePng==='function');
    assert(await p.locator('#loading').isVisible());
    assert.equal(await p.locator('#loadingStatus').innerText(),'Загрузка карты…');
@@ -272,7 +273,7 @@ const {resolve}=require('node:path');
    assert.equal(await p.evaluate(()=>{
      const portrait=selector=>getComputedStyle(document.querySelector(selector)).backgroundImage;
      const leader=portrait('#hero .p0');
-     return leader.startsWith('url("data:image/png;base64,') &&
+     return (leader.startsWith('url("data:image/png;base64,') || leader.endsWith('/art/kipet.webp")')) &&
        ['#u0 .p0','.queueface .p0','.roster .p0'].every(s=>portrait(s)===leader) &&
        portrait('#u1 .p1')!==leader;
    }),true);

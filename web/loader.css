@@ -21,6 +21,11 @@
 }
 #loadingGem .ico{width:91%;height:91%;filter:drop-shadow(0 0 .28em #ffae4480)}
 #loadingTitle{font:bold 2.07em/1.1 var(--book);color:#ffe2a1;text-shadow:0 .06em #160f09;margin:0}
+.load-window .intro{font:.87em/1.45 var(--body);margin:.8em 0;color:#e3e7d8;text-wrap:pretty}
+.guide-link{display:block;color:#ffdd91;text-underline-offset:.2em;font:.88em/1.4 var(--body);margin-top:.9em}
+#panel .guide-link{font-size:clamp(13px,1.15cqw,20px)}
+.guide-link:hover{color:#fff1c8}
+@media(scripting:none){#loadingProgress,#loadingStatus{display:none}}
 #loadingProgress{position:relative;margin:1.28em .45em 1em}
 #loadingProgress:before,#loadingProgress:after{
   content:"";position:absolute;top:50%;width:.55em;height:.55em;transform:translateY(-50%) rotate(45deg);

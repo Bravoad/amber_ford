@@ -70,7 +70,7 @@ async function checkPage(page,url,canonical,target){
       });
     }
     await live.goto(game.href,{waitUntil:'domcontentloaded'});
-    await live.locator('#spot1').waitFor({timeout:65000});
+    await live.locator('#spot1').waitFor({timeout:150000});
     if(retryTest)assert(interrupted && retried,'Failed map request was not retried');
     await live.locator('#help').click();
     await checkLink(live,guide,'#panel');

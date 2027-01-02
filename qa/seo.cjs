@@ -17,7 +17,7 @@ async function checkLink(page,target,scope='body'){
 }
 
 async function checkPage(page,url,canonical,target){
-  const response = await page.goto(url.href);
+  const response = await page.goto(url.href,{waitUntil:'domcontentloaded'});
   assert(response.ok(),url.href);
   assert.doesNotMatch(response.headers()['x-robots-tag']||'',/\b(noindex|none)\b/i);
   assert.equal(await page.locator('meta[name="robots" i][content*="noindex" i],meta[name="robots" i][content="none" i]').count(),0);
@@ -59,13 +59,24 @@ async function checkPage(page,url,canonical,target){
     for(const url of [site,site+'guide.html'])assert(urls.includes(url),'Missing sitemap entry for '+url);
 
     const live = await browser.newPage({reducedMotion:'reduce'});
-    await live.goto(game.href);
-    await live.locator('#spot1').waitFor();
+    const retryTest=process.argv.includes('--interrupt');
+    let interrupted=false, retried=false;
+    if(retryTest){
+      assert.match(game.protocol,/^https?:$/);
+      await live.route('**/art/valley.webp*',route=>{
+        if(!interrupted){interrupted=true;return route.abort('connectionreset')}
+        retried=true;
+        return route.continue();
+      });
+    }
+    await live.goto(game.href,{waitUntil:'domcontentloaded'});
+    await live.locator('#spot1').waitFor({timeout:65000});
+    if(retryTest)assert(interrupted && retried,'Failed map request was not retried');
     await live.locator('#help').click();
     await checkLink(live,guide,'#panel');
     await live.setViewportSize({width:360,height:780});
     assert(await live.locator('#panel .guide-link').evaluate(a=>parseFloat(getComputedStyle(a).fontSize)>=12));
-    await live.goto(guide.href);
+    await live.goto(guide.href,{waitUntil:'domcontentloaded'});
     for(const [width,height] of [[1440,900],[360,800]]){
       await live.setViewportSize({width,height});
       assert(await live.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Guide overflows at '+width);

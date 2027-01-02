@@ -37,12 +37,49 @@ const loadArt=(()=>{
     }
   },{once:true});
 
+  // Only retry a stalled file. A slow connection that still delivers bytes is fine.
+  function download(src,attempt){
+    return new Promise((resolve,reject)=>{
+      const request=new XMLHttpRequest();
+      let timer;
+      function resetTimer(){
+        clearTimeout(timer);
+        timer=setTimeout(()=>request.abort(),8000*(attempt+1));
+      }
+      request.open('GET',attempt?src+'?retry='+attempt:src);
+      request.responseType='blob';
+      request.onprogress=resetTimer;
+      request.onload=()=>request.status===200?resolve(request.response):reject(new Error(src));
+      request.onerror=request.onabort=()=>reject(new Error(src));
+      request.onloadend=()=>clearTimeout(timer);
+      resetTimer();
+      request.send();
+    });
+  }
+  async function decodeArt(rule,src){
+    const online=location.protocol==='https:'||location.protocol==='http:';
+    const hosted=online&&src.startsWith('art/');
+    for(let attempt=0;;attempt++){
+      let url=src;
+      try{
+        if(hosted)url=URL.createObjectURL(await download(src,attempt));
+        const image=new Image();
+        image.src=url;
+        await image.decode();
+        // Keep the decoded URL available for later chapter and party changes.
+        rule.style.backgroundImage=`url("${url}")`;
+        return;
+      }catch(error){
+        if(url!==src)URL.revokeObjectURL(url);
+        if(!hosted||attempt>=2)throw error;
+        await new Promise(done=>setTimeout(done,400*(attempt+1)));
+      }
+    }
+  }
   return (selector,src)=>{
-    // Preserve CSS order even when the portrait atlas finishes after Kipet.
-    sheet.insertRule(`${selector}{background-image:url("${src}")}`,sheet.cssRules.length);
-    const image=new Image();
-    image.src=src;
-    pending.push(image.decode().then(()=>{
+    // Reserve cascade order even when the portrait atlas finishes after Kipet.
+    const slot=sheet.insertRule(`${selector}{}`,sheet.cssRules.length);
+    pending.push(decodeArt(sheet.cssRules[slot],src).then(()=>{
       if(!retry.hidden)return;
       decoded++;
       progress.setAttribute('aria-valuenow',decoded);

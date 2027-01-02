@@ -1,7 +1,8 @@
 namespace amber
 
 // Browser save layout: preserve the first 12 words for the original adventure.
-// The bridge field tracks access to the lighthouse in the northern chapter.
+// bridge tracks the crossing, lighthouse access or victory at the mountain pass.
+// first_stars stores the accumulated score from earlier chapters.
 @repr(C) @derive(Copy)
 pub struct Journey {
     pos: i32 = 0, day: i32 = 1, moves: i32 = 4,
@@ -46,6 +47,35 @@ pub fn retry_north(mut s: Journey) -> i32 {
     1
 }
 
+// Two bits per item preserve both northern upgrade tiers on a chapter restart.
+priv fn crown_camp(stars: i32, gear: i32) -> Journey {
+    Journey {
+        chapter: 3, first_stars: stars, starting_gear: gear,
+        sword: gear & 3, armor: (gear >> 2) & 3, rune: (gear >> 4) & 3
+    }
+}
+
+@export("amber_crown")
+pub fn crown(mut s: Journey) -> i32 {
+    if s.chapter != 2 || s.finished <= 0 || s.pos != 12 { return 0 }
+    let gear = s.sword | (s.armor << 2) | (s.rune << 4)
+    s = crown_camp(s.first_stars + s.finished, gear)
+    1
+}
+
+@export("amber_start_crown")
+pub fn start_crown(mut s: Journey) -> i32 {
+    s = crown_camp(0, 0)
+    1
+}
+
+@export("amber_retry_crown")
+pub fn retry_crown(mut s: Journey) -> i32 {
+    if s.chapter != 3 { return 0 }
+    s = crown_camp(s.first_stars, s.starting_gear)
+    1
+}
+
 @export("amber_flag")
 pub fn visited(s: Journey, n: i32) -> i32 {
     if n < 0 || n >= 13 { return 0 }
@@ -58,7 +88,7 @@ pub fn parent(s: Journey, n: i32) -> i32 {
     match n {
         1 => 0, 2 => 1, 3 | 4 | 6 => 2, 5 => 4, 7 => 6,
         8 => 7, 9 => if s.chapter == 2 { 6 } else { 7 },
-        10 | 12 => 9, 11 => if s.chapter == 2 { 9 } else { 10 }, _ => -1,
+        10 | 12 => 9, 11 => if s.chapter == 1 { 10 } else { 9 }, _ => -1,
     }
 }
 
@@ -91,12 +121,30 @@ priv fn northern_supply(mut s: Journey, n: i32) {
     }
 }
 
+priv fn crown_open(s: Journey) -> bool {
+    let shards: i32 = (1 << 8) | (1 << 11)
+    s.bridge == 1 && (s.seen & shards) == shards
+}
+
+priv fn crown_supply(mut s: Journey, n: i32) {
+    match n {
+        1 => { s.wood = s.wood + 9 }
+        3 => { s.crystal = s.crystal + 9 }
+        4 => { s.gold = s.gold + 150 }
+        5 => { s.gold = s.gold + 250 }
+        _ => {}
+    }
+}
+
 @export("amber_travel")
 pub fn travel(mut s: Journey, goal: i32) -> i32 {
     if s.finished != 0 || goal == s.pos || goal < 0 || goal >= 13 { return 0 }
     if s.moves <= 0 { return -1 }
     let n = next_stop(s, s.pos, goal)
-    if s.chapter == 2 {
+    if s.chapter == 3 {
+        if goal == 12 && !crown_open(s) { return -5 }
+        if s.pos == 6 && n == 7 && s.bridge == 0 { return -4 }
+    } else if s.chapter == 2 {
         if goal == 12 && s.bridge == 0 { return -3 }
         if (n == 4 || n == 8) && visited(s, n) == 0 && s.wood < 2 { return -2 }
     } else if goal >= 6 && s.bridge == 0 && s.wood < 4 {
@@ -109,6 +157,10 @@ pub fn travel(mut s: Journey, goal: i32) -> i32 {
     s.pos = n
     if visited(s, n) == 1 { return 1 }
     s.seen = s.seen | (1 << n)
+    if s.chapter == 3 {
+        crown_supply(mut s, n)
+        return 1
+    }
     if s.chapter == 2 {
         northern_supply(mut s, n)
         return 1
@@ -133,7 +185,7 @@ pub fn rest(mut s: Journey) -> i32 {
     income
 }
 
-// The chapter number sets the forge tier cap. Reserve wood for both fires.
+// Reserve wood for the bridge or signal fires only in the first two chapters.
 @export("amber_buy")
 pub fn buy(mut s: Journey, item: i32) -> i32 {
     if s.finished != 0 { return 0 }
@@ -142,7 +194,7 @@ pub fn buy(mut s: Journey, item: i32) -> i32 {
         s.sword = s.sword + 1
         return 1
     }
-    if item == 1 && s.armor < s.chapter && s.wood >= 3 && s.bridge == 1 {
+    if item == 1 && s.armor < s.chapter && s.wood >= 3 && (s.bridge == 1 || s.chapter == 3) {
         s.wood = s.wood - 3
         s.armor = s.armor + 1
         return 1
@@ -163,9 +215,19 @@ pub fn health_buff(s: Journey) -> i32 { s.armor * 6 + 6 * visited(s, 10) }
 
 @export("amber_finish")
 pub fn finish(mut s: Journey, victory: i32) -> i32 {
+    if s.chapter == 3 && s.pos == 6 && s.bridge == 0 && s.finished == 0 {
+        if victory == 1 {
+            s.bridge = 1
+            return 1
+        }
+        s.pos = 2
+        let _ = rest(mut s)
+        return 0
+    }
     if s.pos != 12 || s.finished != 0 { return 0 }
+    if s.chapter == 3 && !crown_open(s) { return 0 }
     if victory == 1 {
-        let target: i32 = if s.chapter == 2 { 5 } else { 4 }
+        let target = s.chapter + 3
         s.finished = if s.day <= target { 3 } else if s.day <= target + 2 { 2 } else { 1 }
         return s.finished
     }
@@ -200,8 +262,8 @@ test "no twice looted supplies and no repeat purchase" {
     assert buy(mut s,0) == 0 && attack_buff(s) == 2
 }
 
-test "all paths terminate in both chapters" {
-    for chapter in 1..3 {
+test "all paths terminate in all three chapters" {
+    for chapter in 1..4 {
         let s = Journey { chapter: chapter.to_i32() }
         for start in 0..13 {
             for goal in 0..13 {
@@ -304,4 +366,68 @@ test "northern retreat and star thresholds" {
     assert travel(mut s,12) == 1 && finish(mut s,1) == 2
     let late = Journey { chapter: 2, pos: 12, day: 8, bridge: 1 }
     assert finish(mut late,1) == 1
+}
+
+test "the crown inherits two tiers and all previous stars, retry resets its own upgrades" {
+    let s = Journey { chapter: 2, pos: 12, sword: 2, armor: 1, rune: 2, first_stars: 3, day: 5 }
+    assert crown(mut s) == 0 && retry_crown(mut s) == 0
+    assert finish(mut s,1) == 3 && crown(mut s) == 1
+    assert s.chapter == 3 && s.first_stars == 6 && s.starting_gear == 38
+    assert s.sword == 2 && s.armor == 1 && s.rune == 2
+    assert s.pos == 0 && s.day == 1 && s.finished == 0 && s.seen == 1 && s.bridge == 0
+    assert crown(mut s) == 0 && retry_north(mut s) == 0
+    assert travel(mut s,1) == 1 && buy(mut s,1) == 1 && s.armor == 2
+    assert retry_crown(mut s) == 1 && s.armor == 1 && s.first_stars == 6
+    assert s.sword == 2 && s.rune == 2 && s.pos == 0 && s.seen == 1 && s.wood == 0
+    assert start_crown(mut s) == 1 && s.first_stars == 0 && s.starting_gear == 0
+    assert attack_buff(s) == 0 && health_buff(s) == 0
+}
+
+test "a pass visit alone never unlocks the road, defeat and withdrawal allow another attempt" {
+    let s = crown_camp(0,0)
+    assert travel(mut s,12) == -5 && s.moves == 4 && s.pos == 0
+    for _ in 0..3 { assert travel(mut s,8) == 1 }
+    assert s.pos == 6 && visited(s,6) == 1 && s.bridge == 0
+    assert travel(mut s,8) == -4 && s.moves == 1 && s.pos == 6
+    assert travel(mut s,2) == 1 && rest(mut s) == 0
+    assert travel(mut s,6) == 1 && travel(mut s,11) == -4
+    assert finish(mut s,0) == 0 && s.pos == 2 && s.day == 3 && s.moves == 4
+    assert s.finished == 0 && s.bridge == 0 && visited(s,6) == 1
+    assert travel(mut s,6) == 1 && finish(mut s,1) == 1
+    assert s.pos == 6 && s.bridge == 1 && s.finished == 0 && s.moves == 3
+    assert finish(mut s,1) == 0 && finish(mut s,0) == 0 && s.day == 3
+    for _ in 0..3 { assert travel(mut s,11) == 1 }
+    assert rest(mut s) == 0 && travel(mut s,12) == -5 && s.pos == 11 && s.moves == 4
+    for _ in 0..3 { assert travel(mut s,8) == 1 }
+    assert crown_open(s) && travel(mut s,12) == 1
+}
+
+test "a direct crown start can fully equip before the pass and reach the dragon with both shards" {
+    let s = crown_camp(0,0)
+    for _ in 0..4 { assert travel(mut s,5) == 1 }
+    assert s.gold == 450 && s.wood == 9 && s.bridge == 0
+    for _ in 0..3 { assert buy(mut s,0) == 1 && buy(mut s,1) == 1 }
+    assert s.gold == 0 && s.wood == 0 && rest(mut s) == 25
+    for _ in 0..3 { assert travel(mut s,3) == 1 }
+    assert s.gold == 25 && s.crystal == 9
+    for _ in 0..3 { assert buy(mut s,2) == 1 }
+    assert s.crystal == 0 && attack_buff(s) == 9 && health_buff(s) == 18
+    assert travel(mut s,2) == 1 && rest(mut s) == 25
+    assert travel(mut s,6) == 1 && finish(mut s,1) == 1
+    for _ in 0..2 { assert travel(mut s,8) == 1 }
+    assert travel(mut s,12) == -5 && s.pos == 8 && s.moves == 1
+    assert travel(mut s,7) == 1 && rest(mut s) == 25
+    for _ in 0..2 { assert travel(mut s,10) == 1 }
+    assert health_buff(s) == 24
+    for _ in 0..2 { assert travel(mut s,11) == 1 }
+    assert crown_open(s) && rest(mut s) == 25
+    for _ in 0..2 { assert travel(mut s,12) == 1 }
+    assert s.day == 5 && finish(mut s,0) == 0 && s.day == 6 && s.pos == 9
+    assert s.bridge == 1 && travel(mut s,12) == 1
+    let slow = s
+    assert finish(mut s,1) == 3 && finish(mut s,1) == 0 && travel(mut s,9) == 0
+    slow.day = 8
+    let late = slow
+    late.day = 9
+    assert finish(mut slow,1) == 2 && finish(mut late,1) == 1
 }

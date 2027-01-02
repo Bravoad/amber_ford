@@ -19,7 +19,7 @@
 .token.target:after{content:"";position:absolute;inset:-.42cqw;border:.17cqw dashed #fff3a7;border-radius:50%;animation:spin 24s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .token .hp{position:absolute;bottom:-.78cqw;left:50%;transform:translateX(-50%);background:#0b3531;border:.11cqw solid #e8ca76;border-radius:.22cqw;box-shadow:0 .11cqw .22cqw #0009;font:bold 1.11cqw var(--body);line-height:1.1;text-align:center;padding:.02cqw .62cqw .25cqw;color:#fff4d5;overflow:hidden}
-.red .hp{background:#571c12}
+.red .hp{background:#571c12;z-index:1}
 .hp i{position:absolute;bottom:0;left:0;height:.22cqw;background:#82f6c4}
 .red .hp i{background:#ff885b}
 .hurt{transform:translate(-50%,-120%);color:#ffe49e;text-shadow:0 1px 3px #350b04,0 0 .24cqw #290501;position:absolute;pointer-events:none;animation:notify .76s both;font-size:2cqw;z-index:4}

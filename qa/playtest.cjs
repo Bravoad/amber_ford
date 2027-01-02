@@ -28,6 +28,49 @@ const {resolve}=require('node:path');
      await p.locator('#fresh').waitFor();
      assert.equal((await battleState())[10],1);
    };
+   const fightCrown=async boss=>{
+     await click('#engage');await idle();
+     await p.locator(boss?'#stage.crown.boss #u3':'#stage.crown.pass #u3').waitFor();
+     const initial=await battleState(),mage=boss?2:3;
+     assert.deepEqual(initial.slice(11,15),[9,boss?3:2,0,boss?24:18]);
+     const foes=boss?['Пепельный маг','Варгос']:['Огнехвост','Пепельный маг'];
+     for(const [i,name] of foes.entries()){
+       assert((await p.locator('.queueface').nth(i+2).getAttribute('title')).includes(name));
+     }
+     await p.mouse.move(10,10);await shot(boss?'boss':'pass');
+     await cell(31);
+     if(!boss){
+       const passTurn=await battleState();
+       await p.reload();await ready();
+       assert.deepEqual(await battleState(),passTurn);
+       assert(await p.locator('#stage.crown.pass #u1').isVisible());
+     }
+     // Fight through the UI. Both heroes can reach the mage after Kipet advances.
+     let sawBreath=false;
+     for(let turn=0;turn<20;turn++){
+       const b=await battleState();
+       if(b[10]!==0)break;
+       assert(b[8]<2);
+       if(boss&&b[9]===3&&!sawBreath){
+         assert.equal(await p.locator('.hex.danger').count(),27);
+         assert(await p.locator('#cell'+b[1]+'.danger').isVisible());
+         await p.reload();await ready();
+         assert.deepEqual(await battleState(),b);
+         assert.equal(await p.locator('#stage.boss .hex.danger').count(),27);
+         assert(await p.locator('#u1.threatened').isVisible());
+         assert.match(await p.locator('#dragonStatus').innerText(),/Огненное дыхание/);
+         await p.mouse.move(10,10);await shot('flames');
+         sawBreath=true;
+       }
+       const target=b[4+mage]>0?mage:5-mage;
+       assert(await p.locator('#cell'+b[target]+'.hit').isVisible());
+       await cell(b[target]);
+       assert((await battleState())[4+target]<b[4+target]);
+     }
+     assert.equal(sawBreath,boss);
+     assert.equal((await battleState())[10],1);
+     await p.locator(boss?'#fresh':'#continuePass').waitFor();
+   };
    const ready=async()=>{
      await p.locator('#loading').waitFor({state:'hidden'});
      assert.equal(await p.locator('#stage').evaluate(el=>el.inert),false);
@@ -51,7 +94,7 @@ const {resolve}=require('node:path');
    assert(await p.locator('#loading').isVisible());
    assert.equal(await p.locator('#loadingStatus').innerText(),'Загрузка карты…');
    assert(await p.locator('#loadingProgress[role="progressbar"]').isVisible());
-   await p.locator('#loadingProgress[aria-valuemax="8"][aria-valuenow="7"]').waitFor();
+   await p.locator('#loadingProgress[aria-valuemax="11"][aria-valuenow="10"]').waitFor();
    assert(await p.locator('#retryLoad').isHidden());
    assert(await p.locator('#stage').evaluate(el=>el.inert));
    await p.keyboard.press('Tab');
@@ -256,6 +299,46 @@ const {resolve}=require('node:path');
    assert.equal((await battleState())[9],4);
    assert.deepEqual((await locationState()).slice(11,14),[3,2,3]);
    await shot('north-win');
+   await p.reload();await ready();await click('#nextLevel');
+   await p.locator('#stage.crown #spot1').waitFor();
+   const crownStart=await locationState();
+   assert.deepEqual(crownStart,[0,1,4,50,0,0,1,0,2,2,2,0,3,6,42]);
+   assert.deepEqual(await partyChoice(),[0]);
+   await p.mouse.move(10,10);await shot('crown');
+   await walkTo(12);
+   assert.deepEqual(await locationState(),crownStart);
+   await walkTo(3);await buy(1);await buy(2);await walkTo(4);
+   await end();await walkTo(5);await buy(0);await walkTo(6);
+   assert.deepEqual((await locationState()).slice(8,11),[3,3,3]);
+   await end();await walkTo(6);
+   await click('#engage');await click('#retreat');await click('#leave');
+   assert.deepEqual((await locationState()).slice(0,3),[2,4,4]);
+   assert.equal((await locationState())[7],0);
+   // A click beyond the locked pass must stop at the ambush, even on a return visit.
+   await walkTo(8);
+   assert.equal((await locationState())[0],6);
+   await fightCrown(false);
+   await p.reload();await ready();await click('#continuePass');
+   const passWon=await locationState();
+   assert.equal(passWon[0],6);assert.equal(passWon[7],1);assert.equal(passWon[11],0);
+   await p.reload();await ready();
+   assert.deepEqual(await locationState(),passWon);
+   assert(await p.locator('#overlay').isHidden());
+   await walkTo(8);
+   const oneShard=await locationState();
+   assert(oneShard[6] & (1<<8));
+   await walkTo(12);
+   assert.deepEqual(await locationState(),oneShard);
+   await walkTo(9);await end();await walkTo(10);await walkTo(11);
+   const twoShards=await locationState();
+   assert(twoShards[6] & (1<<11));
+   assert(twoShards[6] & (1<<10));
+   await end();await walkTo(12);
+   assert.deepEqual((await locationState()).slice(0,2),[12,6]);
+   await fightCrown(true);
+   assert.deepEqual((await locationState()).slice(11,14),[3,3,6]);
+   assert.match(await p.locator('#panel').innerText(),/9 из 9/);
+   await shot('crown-win');
    await p.reload();await ready();await click('#fresh');
    assert.equal((await locationState())[12],1);
    assert.deepEqual((await locationState()).slice(0,5),[0,1,4,50,0]);
@@ -346,7 +429,18 @@ const {resolve}=require('node:path');
    assert(await p.locator('#u4 .ally2').isVisible());
    assert(await p.locator('#u5').isHidden());
    assert(await p.locator('#u6').isHidden());
+   // Direct entry and a restart keep the chosen companions, without importing gear or stars.
+   await click('#retreat');await click('#leave');
+   await click('#levels');await click('#select3');await click('#confirmLevel');
+   const standaloneCrown=await locationState();
+   assert.deepEqual(standaloneCrown,[0,1,4,50,0,0,1,0,0,0,0,0,3,0,0]);
+   await walkTo(1);await buy(1);
+   assert.equal((await locationState())[9],1);
+   await click('#again');await click('#fresh');
+   assert.deepEqual(await locationState(),standaloneCrown);
+   assert.deepEqual(await partyChoice(),[7,2]);
+   assert(await p.locator('#stage.crown #spot1').isVisible());
    assert.deepEqual(errors,[]);
-   console.log('PASS: loading, support, eight companions, four-companion battle and reload, party selection, legacy saves, armor, northern fires, both map & battle reloads, both victories, retreat, defeat, retry, level selection and restart');
+   console.log('PASS: loading, support, eight companions, four-companion battle and reload, party selection, legacy saves, armor, northern fires, pass ambush, key shards, dragon breath, map & battle reloads, nine stars, retreat, defeat, retry, level selection and restart');
  } finally {await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1;});

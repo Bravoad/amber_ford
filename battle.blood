@@ -17,7 +17,8 @@ pub struct Battle {
     round: i32 = 1
     won: i32 = 0
     bonus: i32 = 0
-    frost: i32 = 0
+    // Keep word 12 of old saves: 0 citadel, 1 lighthouse, 2 pass, 3 crown.
+    arena: i32 = 0
     companion: i32 = 0
     life: i32 = 0
     root: i32 = 0
@@ -76,12 +77,40 @@ pub fn fight_north(mut b: Battle, attack_bonus: i32, life_bonus: i32) -> i32 {
     b = Battle {
         p0: 28, p1: 10, p2: 33, p3: 52,
         h0: 30 + life, h1: ally_hp(0) + life, h2: 26, h3: 44,
-        bonus: std.num.clamp(attack_bonus, 0, 6), frost: 1, life: life
+        bonus: std.num.clamp(attack_bonus, 0, 6), arena: 1, life: life
     }
     1
 }
 
+priv fn volcanic_battle(mut b: Battle, arena: i32, attack_bonus: i32, life_bonus: i32) -> i32 {
+    let crown = arena == 3
+    let life = std.num.clamp(life_bonus, 0, 24)
+    b = Battle {
+        p0: 28, p1: if crown { 19 } else { 37 },
+        p2: if crown { 15 } else { 24 }, p3: if crown { 34 } else { 43 },
+        h0: 30 + life, h1: ally_hp(0) + life,
+        bonus: std.num.clamp(attack_bonus, 0, 9), arena: arena, life: life
+    }
+    b.h2 = battle_max_hp(b, 2)
+    b.h3 = battle_max_hp(b, 3)
+    1
+}
+
+@export("fight_pass")
+pub fn fight_pass(mut b: Battle, attack_bonus: i32, life_bonus: i32) -> i32 {
+    volcanic_battle(mut b, 2, attack_bonus, life_bonus)
+}
+
+@export("fight_crown")
+pub fn fight_crown(mut b: Battle, attack_bonus: i32, life_bonus: i32) -> i32 {
+    volcanic_battle(mut b, 3, attack_bonus, life_bonus)
+}
+
 priv fn battle_enemy(id: i32) -> bool { id == 2 || id == 3 }
+
+priv fn ash_mage(b: Battle, id: i32) -> bool {
+    (b.arena == 2 && id == 3) || (b.arena == 3 && id == 2)
+}
 
 priv fn battle_ally(b: Battle, id: i32) -> i32 {
     match id { 1 => b.companion, 4 => b.ally4 - 1, 5 => b.ally5 - 1, 6 => b.ally6 - 1, _ => -1 }
@@ -114,16 +143,28 @@ priv fn battle_extras(b: Battle) -> i32 {
 
 priv fn battle_max_hp(b: Battle, id: i32) -> i32 {
     if id == 0 { return 30 + b.life }
-    if id == 2 { return 19 + 7 * b.frost + (10 + 3 * b.frost) * battle_extras(b) }
-    if id == 3 { return (16 + 6 * b.frost) * (2 + battle_extras(b)) }
+    let size = 2 + battle_extras(b)
+    if ash_mage(b, id) { return 18 * size }
+    if id == 2 {
+        return match b.arena { 0 => 10 * size - 1, 1 => 13 * size, _ => 21 * size }
+    }
+    if id == 3 {
+        let scale: i32 = match b.arena { 0 => 16, 1 => 22, _ => 44 }
+        return scale * size
+    }
     let hp = ally_hp(battle_ally(b, id))
     if hp > 0 { hp + b.life } else { 0 }
 }
 
 priv fn battle_power(b: Battle, id: i32) -> i32 {
     if id == 0 { return 8 + b.bonus }
-    if id == 2 { return 7 + b.frost + 2 * battle_extras(b) }
-    if id == 3 { return 9 + b.frost + 2 * battle_extras(b) }
+    let extra = 2 * battle_extras(b)
+    if ash_mage(b, id) { return 9 + extra }
+    if id == 2 { return if b.arena == 2 { 10 + extra } else { 7 + b.arena + extra } }
+    if id == 3 {
+        let rage: i32 = if b.arena == 3 && b.h3 <= battle_max_hp(b, 3) / 2 { 4 } else { 0 }
+        return 9 + b.arena + extra + rage
+    }
     let power = ally_power(battle_ally(b, id))
     if power > 0 { power + b.bonus } else { 0 }
 }
@@ -145,9 +186,9 @@ priv fn battle_party(mut b: Battle, first: i32, second: i32, third: i32, fourth:
     b.ally4 = second + 1
     b.ally5 = third + 1
     b.ally6 = fourth + 1
-    b.p4 = if second < 0 { 0 } else if b.frost == 1 { 46 } else { 10 }
-    b.p5 = if third < 0 { 0 } else if b.frost == 1 { 19 } else { 46 }
-    b.p6 = if fourth < 0 { 0 } else if b.frost == 1 { 37 } else { 28 }
+    b.p4 = if second < 0 { 0 } else if b.arena == 1 || b.arena == 3 { 46 } else { 10 }
+    b.p5 = if third < 0 { 0 } else { match b.arena { 1 => 19, 3 => 10, _ => 46 } }
+    b.p6 = if fourth < 0 { 0 } else { match b.arena { 0 => 28, 2 => 19, _ => 37 } }
     b.h1 = battle_max_hp(b, 1)
     b.h2 = battle_max_hp(b, 2)
     b.h3 = battle_max_hp(b, 3)
@@ -182,6 +223,9 @@ priv fn battle_stride(b: Battle) -> i32 {
     if b.active == 0 { return 3 }
     if !battle_enemy(b.active) { return ally_stride(battle_ally(b, b.active)) }
     if b.root == b.active { return 0 }
+    if ash_mage(b, b.active) { return 2 }
+    if b.arena == 2 { return 4 }
+    if b.arena == 3 { return 3 }
     if b.active == 3 { 2 } else { 3 }
 }
 
@@ -210,7 +254,7 @@ priv fn hex_neighbor(cell: i32, side: i32) -> i32 {
     row * 9 + x
 }
 
-// The maximum stride is three hexes. A bounded search avoids allocating
+// The maximum stride is four hexes. A bounded search avoids allocating
 // a path grid for each hover query. Prune branches using straight distance.
 priv fn battle_walk(b: Battle, src: i32, dst: i32, left: i32) -> i32 {
     if src == dst { return 0 }
@@ -232,7 +276,7 @@ priv fn battle_walk(b: Battle, src: i32, dst: i32, left: i32) -> i32 {
 priv fn battle_approach(b: Battle, target: i32) -> i32 {
     let src = battle_pos(b, b.active)
     let distance = hex_distance(src, target)
-    let reach_shot = ally_range(battle_ally(b, b.active))
+    let reach_shot = if ash_mage(b, b.active) { 5 } else { ally_range(battle_ally(b, b.active)) }
     if reach_shot > 1 { return if distance <= reach_shot { src } else { -1 } }
     if distance == 1 { return src }
     let reach = battle_stride(b)
@@ -304,8 +348,8 @@ priv fn battle_damage(b: Battle, victim: i32) -> i32 {
     if ally == 7 && battle_hp(b, victim) <= battle_max_hp(b, victim) / 2 { return power + 4 }
     if ally != 0 { return power }
     let shot = if hex_distance(battle_pos(b, b.active), battle_pos(b, victim)) == 1 { power - 3 } else { power }
-    if victim != 3 { return shot }
-    if b.frost == 0 { return shot - 2 }
+    if victim != 3 || b.arena >= 2 { return shot }
+    if b.arena == 0 { return shot - 2 }
     // The wolf sustains the ice shield. Even a point-blank shot chips it.
     if b.h2 > 0 { std.num.max(1, shot - 5) } else { shot }
 }
@@ -354,9 +398,49 @@ priv fn battle_strike(mut b: Battle, victim: i32, dest: i32) {
     }
 }
 
+// The warning and the actual strike derive from the same round counter.
+// Reloading halfway through a round keeps the same burning tiles.
+priv fn breath_round(b: Battle) -> bool {
+    b.arena == 3 && b.h3 > 0 && b.won == 0 && b.round % 3 == 0
+}
+
+priv fn battle_danger(b: Battle, cell: i32) -> i32 {
+    if cell < 0 || cell >= 63 || !breath_round(b) { return 0 }
+    let middle = cell >= 18 && cell < 45
+    if middle == (b.round % 6 == 3) { 1 } else { 0 }
+}
+
+@export("fight_danger")
+pub fn fight_danger(b: Battle, cell: i32) -> i32 { battle_danger(b, cell) }
+
+// A melee strike can carry the attacker into the path of the next breath.
+@export("fight_exposed")
+pub fn fight_exposed(b: Battle, cell: i32) -> i32 {
+    if !breath_round(b) || battle_hint(b, cell) != 2 { return 0 }
+    if cell == b.p3 && battle_damage(b, 3) >= b.h3 { return 0 }
+    battle_danger(b, battle_approach(b, cell))
+}
+
+priv fn dragon_breath(mut b: Battle) {
+    let damage = battle_power(b, 3)
+    for who in 0..7 {
+        let id = who.to_i32()
+        if battle_enemy(id) || battle_hp(b, id) <= 0 { continue }
+        if battle_danger(b, battle_pos(b, id)) == 1 {
+            let left = std.num.max(0, battle_hp(b, id) - damage)
+            battle_set_hp(mut b, id, left)
+        }
+    }
+}
+
 // Prioritize a finishing blow. If no attack is possible, approach a living
 // target without stepping through other units or wasting movement on ties.
 priv fn battle_ai(mut b: Battle) {
+    if b.active == 3 && breath_round(b) {
+        dragon_breath(mut b)
+        if b.root == b.active { b.root = 0 }
+        return
+    }
     let src = battle_pos(b, b.active)
     let stride = battle_stride(b)
     let chosen: i32 = -1
@@ -598,7 +682,7 @@ test "enemies finish extra companions and combat continues without the knight" {
 test "fire mage bypasses both shields and point blank penalty" {
     let b = Battle { active: 1, companion: 1, bonus: 2, p3: 38 }
     assert fight_preview(b, b.p3) == 9
-    b.frost = 1
+    b.arena = 1
     assert fight_preview(b, b.p3) == 9
     assert fight_step(mut b, 38) == 1
     assert b.h3 == 23 && b.p1 == 37
@@ -845,7 +929,7 @@ test "northern ice shield only weakens arrows while its wolf lives" {
     b.p3 = 11
     assert fight_preview(b, 11) == 1
     assert fight_step(mut b, 11) == 1 && b.h3 == 43
-    assert fight_start(mut b, 0, 0) == 1 && b.frost == 0 && b.h3 == 32
+    assert fight_start(mut b, 0, 0) == 1 && b.arena == 0 && b.h3 == 32
 }
 
 test "northern victory by focusing the wolf with either tier of equipment" {
@@ -853,7 +937,7 @@ test "northern victory by focusing the wolf with either tier of equipment" {
         let b = Battle {}
         let tier = level.to_i32()
         assert fight_north(mut b, 3 * tier, 6 + 6 * tier) == 1
-        assert b.frost == 1 && b.p0 == 28 && b.p1 == 10 && b.p2 == 33 && b.p3 == 52
+        assert b.arena == 1 && b.p0 == 28 && b.p1 == 10 && b.p2 == 33 && b.p3 == 52
         assert b.h0 == 36 + 6 * tier && b.h1 == 24 + 6 * tier && b.bonus == 3 * tier
         assert fight_step(mut b, 31) == 1
         for turn in 0..24 {
@@ -863,5 +947,119 @@ test "northern victory by focusing the wolf with either tier of equipment" {
         }
         assert b.won == 1 && b.h0 > 0 && b.h1 > 0
         assert b.round == 6 - tier
+    }
+}
+
+test "firetail closes four hexes and the ash mage shoots up to five" {
+    let b = Battle {}
+    assert fight_pass(mut b, 0, 0) == 1
+    assert b.arena == 2 && b.h2 == 42 && b.h3 == 36
+    b.round = 3
+    assert fight_danger(b, 28) == 0
+    b.h1 = 0
+    b.active = 2
+    b.p2 = 32
+    assert fight_step(mut b, -2) == 1
+    assert b.h0 == 20 && hex_distance(b.p2, b.p0) == 1
+    b.p3 = 33
+    b.root = 3
+    assert fight_step(mut b, -2) == 1
+    assert b.p3 == 33 && b.h0 == 11 && b.root == 0
+
+    // At the lair the same mage occupies slot 2. At six hexes he must move.
+    assert fight_crown(mut b, 0, 0) == 1
+    b.h1 = 0
+    b.p3 = 43
+    b.p2 = 34
+    b.active = 2
+    assert fight_step(mut b, -2) == 1
+    assert b.h0 == 30 && hex_distance(34, b.p2) == 2
+    b.active = 2
+    let from = b.p2
+    assert fight_step(mut b, -2) == 1 && b.h0 == 21 && b.p2 == from
+}
+
+test "dragon breath alternates rows and hurts only exposed heroes" {
+    let b = Battle {}
+    assert fight_crown(mut b, 9, 24) == 1
+    assert fight_party(mut b, 0, 1, 2, 7) == 1
+    assert b.h2 == 90 && b.h3 == 220 && fight_power(b, 3) == 18
+    assert fight_danger(b, 28) == 0
+    b.round = 3
+    assert fight_danger(b, -1) == 0 && fight_danger(b, 63) == 0
+    for index in 0..63 {
+        let cell = index.to_i32()
+        let middle: i32 = if cell >= 18 && cell <= 44 { 1 } else { 0 }
+        assert fight_danger(b, cell) == middle
+    }
+    b.root = 3
+    b.active = 3
+    assert fight_step(mut b, -2) == 1
+    assert b.round == 4 && b.active == 0 && b.root == 0 && b.p3 == 34
+    assert b.h0 == 36 && b.h1 == 24 && b.h6 == 25
+    assert b.h4 == 40 && b.h5 == 45 && b.h2 == 90 && b.h3 == 220
+    assert fight_danger(b, 28) == 0
+
+    b.round = 6
+    b.active = 3
+    b.h3 = 111
+    assert fight_power(b, 3) == 18
+    b.h3 = 110
+    assert fight_power(b, 3) == 22
+    for index in 0..63 {
+        let cell = index.to_i32()
+        let outside: i32 = if cell < 18 || cell >= 45 { 1 } else { 0 }
+        assert fight_danger(b, cell) == outside
+    }
+    assert fight_step(mut b, -2) == 1
+    assert b.h4 == 18 && b.h5 == 23 && b.h2 == 90 && b.h3 == 110
+    assert b.h0 == 36 && b.h1 == 24 && b.h6 == 25
+    assert b.round == 7 && fight_danger(b, 10) == 0
+}
+
+test "killing Vargos cancels the forecast but the surviving mage still fights" {
+    let b = Battle {}
+    assert fight_crown(mut b, 9, 24) == 1
+    b.round = 3
+    b.active = 1
+    b.h3 = 15
+    assert fight_danger(b, 19) == 1 && fight_preview(b, 34) == 15
+    assert fight_exposed(b, 34) == 0
+    assert fight_step(mut b, 34) == 1 && b.h3 == 0
+    assert b.won == 0 && b.active == 2 && fight_danger(b, 19) == 0
+    assert fight_step(mut b, -2) == 1 && b.round == 4 && b.active == 0
+}
+
+test "breath forecast follows the attacker's actual destination" {
+    let b = Battle {}
+    assert fight_crown(mut b, 0, 0) == 1
+    b.round = 3
+    b.p0 = 11
+    b.p3 = 38
+    assert fight_danger(b, b.p0) == 0 && fight_exposed(b, b.p3) == 1
+    assert fight_step(mut b, b.p3) == 1 && fight_danger(b, b.p0) == 1
+    b.p1 = 10
+    assert fight_exposed(b, b.p3) == 0
+    assert fight_step(mut b, b.p3) == 1 && b.p1 == 10
+}
+
+test "the pass and the crown are winnable with one or four companions" {
+    for arena in 2..4 {
+        for full in 0..2 {
+            let b = Battle {}
+            if arena == 2 { assert fight_pass(mut b, 9, 18) == 1 }
+            else { assert fight_crown(mut b, 9, 24) == 1 }
+            if full == 1 { assert fight_party(mut b, 0, 1, 2, 7) == 1 }
+            assert fight_step(mut b, 31) == 1
+            let mage: i32 = if arena == 2 { 3 } else { 2 }
+            for _ in 0..60 {
+                if b.won != 0 { break }
+                let target = if battle_hp(b, mage) > 0 { mage } else { 5 - mage }
+                let cell = battle_pos(b, target)
+                let action: i32 = if battle_enemy(b.active) { -2 } else if fight_hint(b, cell) == 2 { cell } else { -1 }
+                assert fight_step(mut b, action) == 1
+            }
+            assert b.won == 1 && b.h2 == 0 && b.h3 == 0
+        }
     }
 }

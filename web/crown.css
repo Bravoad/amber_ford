@@ -1,0 +1,79 @@
+/* The basalt pass and the dragon's lair share a battlefield, but not a lineup. */
+.crown .road{stroke:#663711;opacity:.85}
+.crown .road.active{stroke:#fffcb6;opacity:1;filter:drop-shadow(0 0 3px #50251a)}
+.crown .road.beyond{stroke:#936e51}
+.crown #spot8 .disk,.crown #spot11 .disk{
+  background:radial-gradient(circle at 50% 20%,#2d8996,#0b304b 80%);border-color:#9cffff;
+  box-shadow:0 0 0 .14cqw #063744,0 0 .9cqw #41f9ff
+}
+.crown #spot8 .loot,.crown #spot11 .loot{background:#05383c;color:#bcfff9}
+.crown #spot12 .disk{background:radial-gradient(circle at 50% 20%,#9b2516,#300f18);box-shadow:0 0 0 .15cqw #491907,0 0 .72cqw #ff8e3c}
+#panel #select3{background-position:center 31%}
+#panel .actions:has(#replay+#nextLevel){flex-wrap:wrap}
+.monster{background-size:204% 204%}
+.firetail{background-position:0 0}
+.magus{background-position:100% 0}
+.vargos{background-position:0 100%}
+.vargos.wrath{background-position:100% 100%}
+.shot.projectileAsh{--magic:#c561ff}
+.boss #u3{border-color:#682111;background:linear-gradient(130deg,#fff1bc,#e88331 65%,#ffea9d)}
+.boss #u3:not(.turn){box-shadow:0 0 0 .13cqw #ffe99e,0 0 .81cqw .22cqw #bd2309}
+.token.threatened .hp{background:#9e2f0c;color:#fff4af;border-color:#ffdf89}
+.token.threatened{outline:.2cqw solid #ffa23d;outline-offset:.14cqw}
+.token.threatened .tokenface:after{
+  content:"!";position:absolute;display:grid;place-items:center;top:-8%;right:-10%;width:36%;height:36%;
+  font:bold 1.24cqw/1 var(--body);color:#fff3b7;background:#ad3109;
+  border:1px solid #ffdc72;border-radius:50%;box-shadow:0 .12em .26em #351207
+}
+.token.threatened.healable .tokenface:after{right:auto;left:-10%}
+#dragonStatus{
+  width:29cqw;gap:.66cqw;padding:.36cqw .8cqw;
+  background:linear-gradient(115deg,#512419,#26181b 60%,#36151a)
+}
+#dragonStatus .foe{width:3.26cqw;height:3.26cqw;margin:0;padding:.1cqw;flex-shrink:0}
+#dragonStatus .vital{
+  display:grid;grid-template-columns:1fr auto;align-items:center;gap:.28em .5em;
+  flex:1;font-size:1.13cqw;white-space:nowrap;line-height:1.06
+}
+.vital b{color:#ffdc94}
+.vital span{font:bold .9em var(--body);color:#fff1d2}
+.vital-bar{grid-column:span 2;height:.42em;border-radius:.25em;overflow:hidden;background:#160810;box-shadow:0 0 0 1px #84553a}
+.vital-bar i{display:block;height:100%;background:linear-gradient(90deg,#d64022,#ff9827);transition:width .22s}
+#dragonStatus small{font:bold 1cqw/1.16 var(--body);text-align:center;width:7.6em;color:#ffcf80;text-wrap:balance}
+.quest.warning{background:linear-gradient(110deg,#632913fa,#36161bf9);border-color:#ffac52}
+.quest.warning .sub{color:#ffddb0}
+.hex.danger{background:#ff983d}
+.hex.danger:before{background:linear-gradient(#55121ed9,#8e2d17e6)}
+.hex.danger.free{background:#9fffd6}
+.hex.danger.free:before{inset:4%;background:linear-gradient(#62180ec9,#a13e0cba)}
+.hex.danger.free:is(:hover,:focus-visible):before{background:#b24f18}
+.hex.danger.hit{background:#ff5d52}
+.hex.danger.hit:before{background:#ad2616}
+.hex.danger>.ico{
+  width:38%;height:43%;position:absolute;top:28%;left:31%;pointer-events:none;
+  filter:drop-shadow(0 0 .34cqw #ff900d);opacity:.88
+}
+@media(prefers-reduced-motion:no-preference){
+ .hex.danger>.ico{animation:flame .8s ease-in-out infinite alternate;transform-origin:center bottom}
+}
+@media(max-aspect-ratio:1/1){
+ .token.threatened .tokenface:after{font-size:2cqw}
+ #dragonStatus{width:29cqw;height:7.6cqw;display:grid;grid-template-columns:auto 1fr;gap:0 .7cqw;padding:.55cqw 1cqw}
+ #dragonStatus .foe{grid-row:span 2;width:5.5cqw;height:5.5cqw}
+ #dragonStatus .vital{font-size:1.58cqw}
+ #dragonStatus small{font-size:1.34cqw;width:auto;text-align:left}
+}
+@media(4/5 < aspect-ratio <= 1/1){
+ .boss #top .queue{gap:.44cqw;padding-inline:.85cqw}
+ .boss #top .queueface{width:4cqw;height:4cqw}
+}
+@media(max-aspect-ratio:4/5){
+ .token.threatened .tokenface:after{font-size:2.7cqw}
+ #dragonStatus{width:48.2cqw;height:10.4cqw;padding:.75cqw 1.35cqw;column-gap:1.6cqw}
+ #dragonStatus .foe{width:8cqw;height:8cqw}
+ #dragonStatus .vital{font-size:2.66cqw;gap:.18em .25em}
+ #dragonStatus small{font-size:2.32cqw}
+ #panel .actions:has(#replay+#nextLevel) #nextLevel{order:-1;width:100%}
+ #panel .actions:has(#replay+#nextLevel){gap:2.5cqw}
+ .crown #levels{font-size:2.72cqw}
+}

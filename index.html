@@ -1063,6 +1063,14 @@ const loadArt=(()=>{
     }
   },{once:true});
 
+  // Keep the idle timeout off requests waiting for a free connection.
+  const slots=Array.from({length:4},()=>Promise.resolve());
+  function schedule(rule,src){
+    if(!/^https?:$/.test(location.protocol)||!src.startsWith('art/'))return decodeArt(rule,src,false);
+    const task=slots.shift().then(()=>decodeArt(rule,src,true));
+    slots.push(task);
+    return task;
+  }
   // Only retry a stalled file. A slow connection that still delivers bytes is fine.
   function download(src,attempt){
     return new Promise((resolve,reject)=>{
@@ -1070,7 +1078,7 @@ const loadArt=(()=>{
       let timer;
       function resetTimer(){
         clearTimeout(timer);
-        timer=setTimeout(()=>request.abort(),8000*(attempt+1));
+        timer=setTimeout(()=>request.abort(),12000*(attempt+1));
       }
       request.open('GET',attempt?src+'?retry='+attempt:src);
       request.responseType='blob';
@@ -1082,9 +1090,7 @@ const loadArt=(()=>{
       request.send();
     });
   }
-  async function decodeArt(rule,src){
-    const online=location.protocol==='https:'||location.protocol==='http:';
-    const hosted=online&&src.startsWith('art/');
+  async function decodeArt(rule,src,hosted){
     for(let attempt=0;;attempt++){
       let url=src;
       try{
@@ -1105,7 +1111,7 @@ const loadArt=(()=>{
   return (selector,src)=>{
     // Reserve cascade order even when the portrait atlas finishes after Kipet.
     const slot=sheet.insertRule(`${selector}{}`,sheet.cssRules.length);
-    pending.push(decodeArt(sheet.cssRules[slot],src).then(()=>{
+    pending.push(schedule(sheet.cssRules[slot],src).then(()=>{
       if(!retry.hidden)return;
       decoded++;
       progress.setAttribute('aria-valuenow',decoded);

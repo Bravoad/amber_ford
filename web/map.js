@@ -1,6 +1,6 @@
 'use strict';
 const units=['Кипет',allies[0].name,'Пепельный волк','Каменный страж'];
-const chapters=['Янтарный брод','Северный маяк','Пепельная корона'];
+const chapters=['Янтарный брод','Северный маяк','Пепельная корона','Сады Луны'];
 // A single WASM instance owns the rules. Pass pointers to Journey and Battle.
 // Keeping one small allocation also makes partial saved battles reproducible.
 const w=new WebAssembly.Instance(new WebAssembly.Module(Uint8Array.from(atob(binary),c=>c.charCodeAt(0)))).exports;
@@ -12,7 +12,15 @@ const positionOf=(b,i)=>b[i<4?i:12+i], healthOf=(b,i)=>b[i<4?4+i:15+i];
 const north=()=>stats()[12]===2;
 const crown=()=>stats()[12]===3;
 const atPass=()=>crown()&&stats()[0]===6&&!stats()[7];
-const atBattle=()=>stats()[0]===12||atPass();
+const gardens=()=>stats()[12]===4;
+// Location determines which encounter to start or resume. Completed shrines stay open.
+function encounterArena(j){
+  if(j[0]===12)return [0,1,3,6][j[12]-1];
+  if(j[12]===3&&j[0]===6&&!j[7])return 2;
+  if(j[12]===4&&templeBit(j[0])&&!templeCleared(j[0],j))return j[0]===8?4:5;
+  return -1;
+}
+const atBattle=()=>encounterArena(stats())>=0;
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const stage=$('#stage'),topBar=$('#top'),bottomBar=$('#bottom'),overlay=$('#overlay'),panel=$('#panel'),hero=$('#hero'),tip=$('#tip');
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
@@ -35,9 +43,10 @@ function load(){
     const choice=d.mode==='fight'?[d.b[13],...d.b.slice(22).filter(Boolean).map(v=>v-1)]:
       d.party??[d.companion??0];
     if(!validParty(choice))return;
-    if(d.j.length!==stats().length||d.b.length!==army().length||![1,2,3].includes(d.j[12]))return;
-    const volcanic=d.j[12]===3;
-    if(d.j[13]<0||d.j[13]>(volcanic?6:3)||d.j[14]<0||d.j[14]>(volcanic?42:7)||d.j[11]<0||d.j[11]>3)return;
+    if(d.j.length!==stats().length||d.b.length!==army().length||![1,2,3,4].includes(d.j[12]))return;
+    const volcanic=d.j[12]===3,sky=d.j[12]===4;
+    if(sky&&(![0,1,6,3,7].includes(d.j[7])||d.j[0]===12&&!gardensOpen(d.j)))return;
+    if(d.j[13]<0||d.j[13]>(d.j[12]-1)*3||d.j[14]<0||d.j[14]>(sky?63:volcanic?42:7)||d.j[11]<0||d.j[11]>3)return;
     if(volcanic&&[0,2,4].some(shift=>((d.j[14]>>shift)&3)>2))return;
     if(volcanic&&d.j[0]>6&&!d.j[7])return;
     if(volcanic&&d.j[0]===12&&(!(d.j[6]&(1<<8))||!(d.j[6]&(1<<11))))return;
@@ -45,16 +54,15 @@ function load(){
     if(![...d.j,...d.b].every(Number.isInteger)||d.j[0]<0||d.j[0]>12||d.j[1]<1||d.j[1]>99999||d.j[2]<0||d.j[2]>4)return;
     if(d.mode==='fight'){
       const order=turnOrder(choice);
-      const pass=volcanic&&d.j[0]===6&&!d.j[7];
-      const arena=volcanic?(pass?2:3):d.j[12]-1;
-      if((!pass&&d.j[0]!==12)||d.b[12]!==arena||!order.includes(d.b[8]))return;
+      const arena=encounterArena(d.j);
+      if(arena<0||d.b[12]!==arena||!order.includes(d.b[8]))return;
       if(healthOf(d.b,d.b[8])<=0||friendSlots.slice(choice.length).some(i=>healthOf(d.b,i)!==0))return;
       if(d.b.slice(22).some((v,i)=>v!==(choice[i+1]??-1)+1))return;
       if(order.some(i=>positionOf(d.b,i)<0||positionOf(d.b,i)>=63))return;
       const occupied=order.filter(i=>healthOf(d.b,i)>0).map(i=>positionOf(d.b,i));
       if(new Set(occupied).size!==occupied.length)return;
     }
-    if(![0,2,3].includes(d.b[15])||d.b[14]<0||d.b[14]>(volcanic?24:18))return;
+    if(![0,2,3].includes(d.b[15])||d.b[14]<0||d.b[14]>(sky?38:volcanic?24:18))return;
     stats().set(d.j);army().set(d.b);mode=d.mode;
     if(legacy&&mode==='fight')army()[14]=w.amber_health(J);
     selectParty(choice);
@@ -115,8 +123,8 @@ function support(){
 }
 function help(){
   if(busy||dialog)return;
-  const title=mode==='fight'?'Правила боя':crown()?chapters[2]:north()?'Два огня на берегу':'Поход к цитадели';
-  const mapHelp=crown()?crownHelp:north()?
+  const title=mode==='fight'?'Правила боя':stats()[12]>2?chapters[stats()[12]-1]:north()?'Два огня на берегу':'Поход к цитадели';
+  const mapHelp=gardens()?gardenHelp:crown()?crownHelp:north()?
     '<p class="left">Чтобы открыть путь к маяку, посетите обе жаровни. На каждый сигнальный огонь нужно <b>2 единицы древесины</b>. На день даётся четыре шага.</p><p class="left">В кузнице можно дважды улучшить каждую вещь. Чтобы усилить броню, сначала зажгите оба огня. На рынке можно получить золото, а у горячего источника — здоровье. За победу в первые <b>5 дней</b> получите три звезды.</p>':
     '<p class="left">Кипет ведёт отряд к Чёрной цитадели. Нажмите на точку, чтобы пройти к ней по дороге и забрать находки. Каждый переход стоит один шаг из четырёх за день.</p><p class="left">Соберите обе связки брёвен слева от реки. Для ремонта моста нужно 4 единицы древесины. Посетите мельницу ради ежедневного дохода и загляните в кузницу за улучшениями. Возьмите крепость за <b>4 дня</b>, чтобы получить три звезды.</p>';
   const content=mode==='fight'?battleHelp():mapHelp+'<p class="left">Откройте <b>«Отряд»</b> и выберите до четырёх спутников Кипета. Нажмите на портрет ещё раз, чтобы убрать бойца. Чем больше отряд, тем сильнее враги.</p>';
@@ -137,17 +145,18 @@ function chooseLevel(){
   chapters.forEach((name,i)=>click('select'+(i+1),()=>{
     if(i+1===stats()[12]){hide();return}
     modal('confirm','Начать «'+name+'»?','<p>Новый уровень заменит текущее сохранение.</p><div class="actions">'+btn('cancel','Отмена','alt')+btn('confirmLevel','Начать уровень')+'</div>');
-    click('cancel',hide);click('confirmLevel',()=>enterMap([w.amber_init,w.amber_start_north,w.amber_start_crown][i]));
+    click('cancel',hide);click('confirmLevel',()=>enterMap([w.amber_init,w.amber_start_north,w.amber_start_crown,w.amber_start_gardens][i]));
   }));
 }
 function reset(){enterMap(w.amber_init)}
-function replay(){enterMap(crown()?w.amber_retry_crown:north()?w.amber_retry_north:w.amber_init)}
+function replay(){enterMap([w.amber_init,w.amber_retry_north,w.amber_retry_crown,w.amber_retry_gardens][stats()[12]-1])}
 function enterMap(begin){
   if(!begin(J))return;
   epoch++;busy=false;mode='map';hide();army().fill(0);setupMap();
   hero.style.transition='none';renderMap();void hero.offsetWidth;hero.style.transition='';save();
 }
 function face(i){
+  if(gardens()&&enemy(i))return courtFace(i);
   if(crown()&&enemy(i))return monsterFace(i);
   return friendSlots.includes(i)?allyFace(allyId(i)):`<div class="tokenface p${i}"></div>`;
 }
@@ -196,13 +205,15 @@ function locate(el,x,y){el.style.left=x/15.86+'%';el.style.top=y/9.92+'%'}
 function isSignal(i){return north()&&(i===4||i===8)}
 function signalCount(){return w.amber_flag(J,4)+w.amber_flag(J,8)}
 function setupMap(){
-  const winter=north(), paths=crown()?crownRoads:winter?northRoads:roads;
+  const winter=north(), paths=[roads,northRoads,crownRoads,gardenRoads][stats()[12]-1];
   stage.classList.toggle('north',winter);
   stage.classList.toggle('crown',crown());
-  site=crown()?crownSites:winter?northSites:valleySites;
+  stage.classList.toggle('gardens',gardens());
+  site=[valleySites,northSites,crownSites,gardenSites][stats()[12]-1];
   units[2]=winter?'Полярный волк':'Пепельный волк';
   units[3]=winter?'Ледяной страж':'Каменный страж';
   if(crown())setCrownEnemies();
+  if(gardens())setGardenEnemies();
   $('#spots').replaceChildren();
   $('#signals').replaceChildren();
   if(winter)for(const [i,x,y] of [[4,452,190],[8,988,725]]){
@@ -223,7 +234,7 @@ function describe(el,i){
   if(busy||dialog||mode!=='map')return;
   clearTip();
   let [at,,steps]=stats(),distance=0;
-  const blocked=crown()?(i>6&&!stats()[7]||i===12&&shardCount()<2):
+  const blocked=gardens()?i===12&&!gardensOpen():crown()?(i>6&&!stats()[7]||i===12&&shardCount()<2):
     north()?i===12&&!stats()[7]:i>=6&&!stats()[7]&&stats()[4]<4;
   while(at!==i&&distance<13){
     let next=w.amber_next(J,at,i),road=w.amber_parent(J,next)===at?next:at;
@@ -231,16 +242,18 @@ function describe(el,i){
     $('#road'+road).classList.add(distance<=steps&&!blocked?'active':'beyond');at=next;
   }
   let description=site[i][4];
-  if(crown()&&i===6)description=stats()[7]?'Перевал свободен':site[i][4];
+  if(gardens()&&templeBit(i))description=templeCleared(i)?'Храм свободен':stats()[7]?'Победите стражей, чтобы открыть дворец':site[i][4];
+  else if(crown()&&i===6)description=stats()[7]?'Перевал свободен':site[i][4];
   else if(crown()&&isShard(i)&&w.amber_flag(J,i))description='Осколок уже у вас';
-  else if(!north()&&i===6&&stats()[7])description='Переправа открыта';
+  else if(stats()[12]===1&&i===6&&stats()[7])description='Переправа открыта';
   else if(isSignal(i)&&w.amber_flag(J,i))description='Сигнальный огонь горит';
   else if(w.amber_flag(J,i)&&site[i][5]&&i!==12)description=i===5?'Доход 25 золота в день':'Припасы собраны';
-  const requirement=crown()?crownRequirement():north()?'Сначала зажгите оба огня':'Сначала соберите 4 дерева';
+  const requirement=gardens()?gardenGate:crown()?crownRequirement():north()?'Сначала зажгите оба огня':'Сначала соберите 4 дерева';
   const route=distance?(blocked?requirement:distance+' очк. пути'+(distance>steps?' · идти частями':'')):'Вы здесь';
   tooltip(el,site[i][2],description+'<br>'+route);
 }
 function objective(pos,moves,wood,open){
+  if(gardens())return gardenObjective(pos,moves);
   if(crown())return crownObjective(pos,moves,open);
   if(pos===12)return ['swords',north()?'Войти в маяк':'Войти в цитадель','Нажмите здесь, чтобы начать бой'];
   const end=!moves?'Пора завершить день':'';
@@ -250,18 +263,20 @@ function objective(pos,moves,wood,open){
   return ['wood','Соберите древесину · '+wood+'/4',end||'Выберите связку брёвен на карте'];
 }
 function renderMap(){
-  stage.classList.remove('combat','pass','boss');
+  stage.classList.remove('combat','pass','boss','sunTemple','moonTemple','queen','chaining');
   $('#map').hidden=false;$('#arena').hidden=true;
   const [pos,day,moves,gold,wood,crystal,,bridge,sword,armor,rune]=stats();
   locate(hero,...site[pos]);
   site.forEach((s,i)=>{
-    const el=$('#spot'+i),cleared=crown()&&i===6?bridge:w.amber_flag(J,i)&&i!==0&&i!==12;
+    const el=$('#spot'+i),temple=gardens()&&templeBit(i);
+    const cleared=temple?templeCleared(i):crown()&&i===6?bridge:w.amber_flag(J,i)&&i!==0&&i!==12;
     if(isSignal(i)){
       $('#fire'+i).hidden=!cleared;
       el.setAttribute('aria-label',s[2]+(cleared?' зажжён':' · 2 дерева'));
     }
-    const combat=i===12||crown()&&i===6&&!bridge;
+    const combat=i===12||temple&&!cleared||crown()&&i===6&&!bridge;
     el.className='spot'+(pos===i?' current':'')+(combat?' goal':'')+(cleared?' cleared':'');
+    if(temple)el.setAttribute('aria-label',s[2]+(cleared?' · свободен':bridge?' · бой':' · '+s[4]));
     if(crown()&&isShard(i))el.setAttribute('aria-label',s[2]+(cleared?' · осколок взят':' · осколок ключа'));
     el.innerHTML=(!s[3]||cleared)?'<span class="ring"></span>':
       `<span class="disk ${i===3||i===5?'reward':''}">${icon(s[3])}</span>`+(s[5]?`<span class="loot">${s[5]}</span>`:'');
@@ -274,7 +289,7 @@ function renderMap(){
     <div class="ledger trim">${res('gold',gold,'Золото')}${sep}${res('wood',wood,'Древесина')}${sep}${res('amber',crystal,'Янтарь')}</div>
     <div class="row"><div class="day trim">${day<100?icon('sun'):''}День ${day}</div>${tools()}</div>`;
   const [symbol,progress,sub]=objective(pos,moves,wood,bridge);
-  const ready=(sword<level&&gold>=150)||(armor<level&&(bridge||crown())&&wood>=3)||(rune<level&&crystal>=3);
+  const ready=(sword<level&&gold>=150)||(armor<level&&(bridge||level>=3)&&wood>=3)||(rune<level&&crystal>=3);
   bottomBar.innerHTML=`<div class="roster trim"><div class="portrait">${face(0)}</div><div class="stats"><b>${units[0]}</b>
     <span class="steptext">${icon('boot')}<span class="pips">${[0,1,2,3].map(i=>'<i class="'+(moves>i?'lit':'')+'"></i>').join('')}</span>${moves} / 4</span></div>${sep}
     ${partyButton()}<button class="equipment ${ready?'ready':''}" id="forge">${icon('hammer')}Кузница</button></div>
@@ -310,6 +325,7 @@ async function walk(goal){
       if(code===-2)result.push(north()?'Для огня нужны 2 дерева':'Для моста нужны 4 единицы древесины');
       if(code===-3)result.push('Путь к маяку закрыт · Зажгите оба огня');
       if(code===-4||code===-5)result.push(crownRequirement());
+      if(code===-6)result.push(gardenGate);
       break;
     }
     const now=stats(),pos=now[0];
@@ -335,7 +351,7 @@ function forge(){
   const s=stats();
   const items=[['swords','Стальное оружие','+2 к урону каждого бойца',150,'gold'],['shield','Укреплённая броня','+6 к здоровью каждого бойца',3,'wood'],['amber','Янтарная руна','+1 к урону каждого бойца',3,'amber']];
   modal('forge','Походная кузница',items.map(([ico,name,desc,cost,key],i)=>{
-    const rank=s[8+i],done=rank>=s[12],locked=i===1&&!s[7]&&!crown(),ok=s[3+i]>=cost&&!locked;
+    const rank=s[8+i],done=rank>=s[12],locked=i===1&&!s[7]&&s[12]<3,ok=s[3+i]>=cost&&!locked;
     const price=done?'Готово':locked?(north()?'После огней':'После моста'):cost+icon(key);
     return `<button class="action" id="buy${i}" ${!ok||done?'disabled':''}>${icon(ico)}<div><b>${name}${s[12]>1?' · '+rank+'/'+s[12]:''}</b><small>${desc}</small></div><div class="price">${price}</div></button>`;
   }).join('')+`<p>Весь отряд получает +${w.amber_attack(J)} к урону и +${w.amber_health(J)} к здоровью с учётом находок.</p><div class="actions">${btn('ok','К карте')}</div>`);
@@ -344,8 +360,9 @@ function forge(){
 }
 function encounter(){
   if(crown())setCrownEnemies();
-  const intro=crown()?crownBriefing():north()?'Полярный волк защищает ледяного стража от стрел. Магия и удары в ближнем бою пробивают щит.':'У ворот вас ждут пепельный волк и каменный страж. Победите обоих, чтобы освободить долину.';
-  modal('encounter',crown()?site[stats()[0]][2]:north()?'Северный маяк':'Ворота цитадели',`<div class="badge"><div class="foe">${face(2)}</div><div class="foe">${face(3)}</div></div>
+  if(gardens())setGardenEnemies();
+  const intro=gardens()?gardenBriefing():crown()?crownBriefing():north()?'Полярный волк защищает ледяного стража от стрел. Магия и удары в ближнем бою пробивают щит.':'У ворот вас ждут пепельный волк и каменный страж. Победите обоих, чтобы освободить долину.';
+  modal('encounter',stats()[12]>2?site[stats()[0]][2]:north()?'Северный маяк':'Ворота цитадели',`<div class="badge"><div class="foe">${face(2)}</div><div class="foe">${face(3)}</div></div>
     <p>${intro}</p>
     <button type="button" class="action" id="switchAlly" aria-haspopup="dialog">
       <span class="party-faces">${party.map(id=>`<span class="ally-mini">${allyFace(id)}</span>`).join('')}</span>

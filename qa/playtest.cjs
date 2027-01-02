@@ -7,7 +7,7 @@ const {resolve}=require('node:path');
  try {
    const errors=[];
    const p=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
-   p.setDefaultTimeout(4500);
+   p.setDefaultTimeout(8000);
    p.on('pageerror',e=>errors.push(String(e)));
    const click=s=>p.locator(s).click(), wait=t=>p.waitForTimeout(t);
    const idle=()=>p.waitForFunction(()=>!busy);
@@ -71,6 +71,60 @@ const {resolve}=require('node:path');
      assert.equal((await battleState())[10],1);
      await p.locator(boss?'#fresh':'#continuePass').waitFor();
    };
+   const equipGardens=async()=>{
+     await walkTo(3);await walkTo(2);
+     await end();await walkTo(4);await walkTo(5);
+     const gear=(await locationState()).slice(8,11);
+     for(const [item,rank] of gear.entries()){
+       for(let tier=rank;tier<4;tier++)await buy(item);
+     }
+     assert.deepEqual((await locationState()).slice(8,11),[4,4,4]);
+     await walkTo(6);await end();await walkTo(10);
+     assert.deepEqual((await locationState()).slice(0,3),[10,3,2]);
+   };
+   const fightGardens=async(arena,attack,life)=>{
+     const [scene,...foes]={
+       4:['sunTemple','Солнечный грифон','Златолук'],
+       5:['moonTemple','Лунная пантера','Вестница гроз'],
+       6:['queen','Лунный двойник','Селестра']
+     }[arena];
+     await click('#engage');await idle();
+     await p.locator('#stage.gardens.'+scene+' #u3').waitFor();
+     assert.deepEqual((await battleState()).slice(11,15),[attack,arena,0,life]);
+     for(const [i,name] of foes.entries()){
+       assert((await p.locator('.queueface').nth(i+2).getAttribute('title')).includes(name));
+     }
+     if(arena===6){
+       assert(await p.locator('#queenStatus').isVisible());
+       await p.mouse.move(10,10);await shot('queen');
+       // Stay adjacent for the forecast, then separate before the queen's turn.
+       await click('#skip');await idle();await cell(24);
+       const linked=await battleState();
+       assert.equal(linked[9],2);
+       assert.equal(await p.locator('.token.linked').count(),2);
+       await p.reload();await ready();
+       assert.deepEqual(await battleState(),linked);
+       assert(await p.locator('#stage.queen.chaining #queenStatus').isVisible());
+       assert.equal(await p.locator('.token.linked').count(),2);
+       await p.mouse.move(10,10);await shot('chains');
+       await cell(11);
+       assert.equal(await p.locator('.token.linked').count(),0);
+       for(const destination of [21,20,20,23,32,32,32,32,32])await cell(destination);
+     }else{
+       await cell(31);
+       for(let turn=0;turn<24;turn++){
+         const b=await battleState();
+         if(b[10])break;
+         assert(b[8]<2);
+         const target=b[6]>0?2:3;
+         assert(await p.locator('#cell'+b[target]+'.hit').isVisible());
+         await cell(b[target]);
+         assert((await battleState())[4+target]<b[4+target]);
+       }
+     }
+     assert.equal((await battleState())[10],1);
+     await p.locator(arena===6?'#fresh':'#continueTemple').waitFor();
+   };
    const ready=async()=>{
      await p.locator('#loading').waitFor({state:'hidden'});
      assert.equal(await p.locator('#stage').evaluate(el=>el.inert),false);
@@ -94,7 +148,7 @@ const {resolve}=require('node:path');
    assert(await p.locator('#loading').isVisible());
    assert.equal(await p.locator('#loadingStatus').innerText(),'Загрузка карты…');
    assert(await p.locator('#loadingProgress[role="progressbar"]').isVisible());
-   await p.locator('#loadingProgress[aria-valuemax="11"][aria-valuenow="10"]').waitFor();
+   await p.locator('#loadingProgress[aria-valuemax="14"][aria-valuenow="13"]').waitFor();
    assert(await p.locator('#retryLoad').isHidden());
    assert(await p.locator('#stage').evaluate(el=>el.inert));
    await p.keyboard.press('Tab');
@@ -339,6 +393,38 @@ const {resolve}=require('node:path');
    assert.deepEqual((await locationState()).slice(11,14),[3,3,6]);
    assert.match(await p.locator('#panel').innerText(),/9 из 9/);
    await shot('crown-win');
+   await p.reload();await ready();await click('#nextLevel');
+   await p.locator('#stage.gardens #spot1').waitFor();
+   const gardensStart=await locationState();
+   assert.deepEqual(gardensStart,[0,1,4,50,0,0,1,0,3,3,3,0,4,9,63]);
+   assert.deepEqual(await partyChoice(),[0]);
+   await p.mouse.move(10,10);await shot('gardens');
+   await walkTo(12);
+   assert.deepEqual(await locationState(),gardensStart);
+   await equipGardens();
+   await walkTo(8);await end();await walkTo(8);
+   await click('#engage');await click('#retreat');await click('#leave');
+   assert.deepEqual((await locationState()).slice(0,3),[7,5,4]);
+   assert.equal((await locationState())[7],0);
+   // Merely visiting a temple is not enough. Win the rematch to earn its gift.
+   await walkTo(8);await fightGardens(4,12,30);
+   await p.reload();await ready();await click('#continueTemple');
+   const sunWon=await locationState();
+   assert.equal(sunWon[0],8);assert.equal(sunWon[7],1);assert.equal(sunWon[11],0);
+   await walkTo(12);assert.deepEqual(await locationState(),sunWon);
+   await walkTo(11);await end();await walkTo(11);
+   await fightGardens(5,14,30);await click('#continueTemple');
+   const templesWon=await locationState();
+   assert.equal(templesWon[0],11);assert.equal(templesWon[7],3);
+   await p.reload();await ready();
+   assert.deepEqual(await locationState(),templesWon);
+   assert(await p.locator('#overlay').isHidden());
+   await walkTo(12);
+   assert.deepEqual((await locationState()).slice(0,2),[12,6]);
+   await fightGardens(6,14,30);
+   assert.deepEqual((await locationState()).slice(11,14),[3,4,9]);
+   assert.match(await p.locator('#panel').innerText(),/12 из 12/);
+   await shot('gardens-win');
    await p.reload();await ready();await click('#fresh');
    assert.equal((await locationState())[12],1);
    assert.deepEqual((await locationState()).slice(0,5),[0,1,4,50,0]);
@@ -440,7 +526,25 @@ const {resolve}=require('node:path');
    assert.deepEqual(await locationState(),standaloneCrown);
    assert.deepEqual(await partyChoice(),[7,2]);
    assert(await p.locator('#stage.crown #spot1').isVisible());
+   // Start without inherited equipment and visit the Moon Temple first.
+   await click('#levels');await click('#select4');await click('#confirmLevel');
+   const standaloneGardens=await locationState();
+   assert.deepEqual(standaloneGardens,[0,1,4,50,0,0,1,0,0,0,0,0,4,0,0]);
+   assert.deepEqual(await partyChoice(),[7,2]);
+   await click('#party');await click('#ally7');await click('#ally2');await click('#ally0');await click('#pickAlly');
+   await equipGardens();
+   await walkTo(11);await end();await walkTo(11);
+   await fightGardens(5,12,30);await click('#continueTemple');
+   assert.equal((await locationState())[7],6);
+   await walkTo(8);await end();await walkTo(8);
+   await click('#engage');
+   assert.deepEqual((await battleState()).slice(11,15),[12,4,0,38]);
+   await p.reload();await ready();
+   assert.deepEqual((await battleState()).slice(11,15),[12,4,0,38]);
+   await click('#again');await click('#fresh');
+   assert.deepEqual(await locationState(),standaloneGardens);
+   assert.deepEqual(await partyChoice(),[0]);
    assert.deepEqual(errors,[]);
-   console.log('PASS: loading, support, eight companions, four-companion battle and reload, party selection, legacy saves, armor, northern fires, pass ambush, key shards, dragon breath, map & battle reloads, nine stars, retreat, defeat, retry, level selection and restart');
+   console.log('PASS: loading, support, eight companions, four-companion battle and reload, party selection, legacy saves, armor, northern fires, pass ambush, key shards, dragon breath, both temple gifts, lunar chains, map & battle reloads, twelve stars, retreat, defeat, retry, level selection and restart');
  } finally {await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1;});

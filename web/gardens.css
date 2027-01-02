@@ -1,0 +1,66 @@
+/* Island crossings and the two blessings */
+#panel #select4{background-position:center 25%}
+.gardens .road{stroke:#79453a;opacity:.86}
+.gardens .road.active{stroke:#fffcaf;opacity:1;filter:drop-shadow(0 0 4px #71371a)}
+.gardens .road.beyond{stroke:#4e4b85}
+.gardens #spot8 .disk{background:radial-gradient(circle at 50% 20%,#b86c17,#5a260a);box-shadow:0 0 0 .16cqw #824214,0 0 1cqw #fff399}
+.gardens #spot8 .loot{background:#713e0e}
+.gardens #spot11 .disk,.gardens #spot12 .disk{
+  background:radial-gradient(circle at 50% 25%,#6358a0,#241746 86%);
+  box-shadow:0 0 0 .15cqw #24113c,0 0 1.1cqw #d19dfc
+}
+.gardens #spot11 .loot,.gardens #spot12 .loot{background:#351941}
+.gardens #spot11 .disk .ico{filter:drop-shadow(0 .08cqw .15cqw #210c3590) hue-rotate(160deg)}
+#panel .gift{display:block;color:#ffdd91;margin-top:.5em}
+.tokenface.court{background-size:306% 204%}
+.court0{background-position:0 0}
+.court1{background-position:50% 0}
+.court2{background-position:100% 0}
+.court3{background-position:0 100%}
+.court4{background-position:50% 100%}
+.court5{background-position:100% 100%}
+.gardens #arena:before{content:'';position:absolute;inset:0;pointer-events:none}
+.sunTemple #arena:before{background:linear-gradient(130deg,#ffbd4642,transparent 58%,#eb922424)}
+.moonTemple #arena:before{background:linear-gradient(110deg,#22307852,#286e921c,#00136145)}
+.queen #arena:before{background:radial-gradient(ellipse,#57237610 42%,#360c6440)}
+.shot.projectileStorm{--magic:#42d3ff}
+.shot.projectileMoon{--magic:#bc56ff}
+.queen #queenStatus{background:linear-gradient(105deg,#382650,#201931 65%,#402454)}
+#queenStatus .vital-bar i{background:linear-gradient(90deg,#964def,#fd8ddd)}
+#queenStatus small{color:#f8ccff}
+.queen #u3.mirrored{border-color:#b9f4ff;box-shadow:0 0 0 .14cqw #98efff,0 0 .99cqw .35cqw #7bc2ff}
+.queen #u3.mirrored .hp{background:#173256;border-color:#a6f2ff}
+.queen .quest.warning{background:linear-gradient(105deg,#392057,#241933);border-color:#daa0ff}
+.queen .quest.warning .sub{color:#f4deff}
+.token.linked{outline:.2cqw solid #f4aeff;outline-offset:.1cqw;box-shadow:0 0 .82cqw .36cqw #b931ff}
+.token.linked .hp{background:#511768;border-color:#efbaff}
+.token.linked .tokenface:after{
+  content:"!";position:absolute;display:grid;place-items:center;top:-8%;left:-10%;width:36%;height:36%;
+  font:bold 1.24cqw/1 var(--body);color:#fff3ff;background:#78289d;
+  border:1px solid #f1c4ff;border-radius:50%;box-shadow:0 .12em .26em #351207
+}
+#chainLines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+#chainLines path{fill:none;stroke:#ffe8ff;stroke-width:6;stroke-linecap:round;filter:drop-shadow(0 0 5px #8d008f)}
+#chainLines circle{fill:#fff6ce;stroke:#ac41f6;stroke-width:2}
+.hex.risky.free{background:#eeb9ff}
+.hex.risky.free:before{background:#511269b8}
+.hex.risky.free:is(:hover,:focus-visible):before{background:#85389f}
+.hex.risky>.ico{position:absolute;top:30%;left:30%;width:40%;height:40%;pointer-events:none}
+@media(prefers-reduced-motion:no-preference){
+  #chainLines path{stroke-dasharray:8 7;animation:links .65s linear infinite}
+  @keyframes links{to{stroke-dashoffset:-30}}
+}
+@media(max-aspect-ratio:1/1){
+ .token.linked .tokenface:after{font-size:2cqw}
+}
+@media(max-aspect-ratio:4/5){
+ .token.linked .tokenface:after{font-size:2.7cqw}
+}
+@media(aspect-ratio > 1/1) and (width > 950px){
+ .gardens.combat .stats{width:12cqw}
+ .gardens.combat .stats b{white-space:normal}
+}
+@media(aspect-ratio > 1/1) and (max-width:950px){
+ #panel .chapter-card span{padding-block:.68em}
+ .gardens.combat .stats b{font-size:1.35cqw}
+}

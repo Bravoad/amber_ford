@@ -26,12 +26,12 @@
   border:1px solid #ffdc72;border-radius:50%;box-shadow:0 .12em .26em #351207
 }
 .token.threatened.healable .tokenface:after{right:auto;left:-10%}
-#dragonStatus{
+:is(#dragonStatus,#queenStatus){
   width:29cqw;gap:.66cqw;padding:.36cqw .8cqw;
   background:linear-gradient(115deg,#512419,#26181b 60%,#36151a)
 }
-#dragonStatus .foe{width:3.26cqw;height:3.26cqw;margin:0;padding:.1cqw;flex-shrink:0}
-#dragonStatus .vital{
+:is(#dragonStatus,#queenStatus) .foe{width:3.26cqw;height:3.26cqw;margin:0;padding:.1cqw;flex-shrink:0}
+:is(#dragonStatus,#queenStatus) .vital{
   display:grid;grid-template-columns:1fr auto;align-items:center;gap:.28em .5em;
   flex:1;font-size:1.13cqw;white-space:nowrap;line-height:1.06
 }
@@ -39,7 +39,7 @@
 .vital span{font:bold .9em var(--body);color:#fff1d2}
 .vital-bar{grid-column:span 2;height:.42em;border-radius:.25em;overflow:hidden;background:#160810;box-shadow:0 0 0 1px #84553a}
 .vital-bar i{display:block;height:100%;background:linear-gradient(90deg,#d64022,#ff9827);transition:width .22s}
-#dragonStatus small{font:bold 1cqw/1.16 var(--body);text-align:center;width:7.6em;color:#ffcf80;text-wrap:balance}
+:is(#dragonStatus,#queenStatus) small{font:bold 1cqw/1.16 var(--body);text-align:center;width:7.6em;color:#ffcf80;text-wrap:balance}
 .quest.warning{background:linear-gradient(110deg,#632913fa,#36161bf9);border-color:#ffac52}
 .quest.warning .sub{color:#ffddb0}
 .hex.danger{background:#ff983d}
@@ -58,21 +58,21 @@
 }
 @media(max-aspect-ratio:1/1){
  .token.threatened .tokenface:after{font-size:2cqw}
- #dragonStatus{width:29cqw;height:7.6cqw;display:grid;grid-template-columns:auto 1fr;gap:0 .7cqw;padding:.55cqw 1cqw}
- #dragonStatus .foe{grid-row:span 2;width:5.5cqw;height:5.5cqw}
- #dragonStatus .vital{font-size:1.58cqw}
- #dragonStatus small{font-size:1.34cqw;width:auto;text-align:left}
+ :is(#dragonStatus,#queenStatus){width:29cqw;height:7.6cqw;display:grid;grid-template-columns:auto 1fr;gap:0 .7cqw;padding:.55cqw 1cqw}
+ :is(#dragonStatus,#queenStatus) .foe{grid-row:span 2;width:5.5cqw;height:5.5cqw}
+ :is(#dragonStatus,#queenStatus) .vital{font-size:1.58cqw}
+ :is(#dragonStatus,#queenStatus) small{font-size:1.34cqw;width:auto;text-align:left}
 }
 @media(4/5 < aspect-ratio <= 1/1){
- .boss #top .queue{gap:.44cqw;padding-inline:.85cqw}
- .boss #top .queueface{width:4cqw;height:4cqw}
+ :is(.boss,.queen) #top .queue{gap:.44cqw;padding-inline:.85cqw}
+ :is(.boss,.queen) #top .queueface{width:4cqw;height:4cqw}
 }
 @media(max-aspect-ratio:4/5){
  .token.threatened .tokenface:after{font-size:2.7cqw}
- #dragonStatus{width:48.2cqw;height:10.4cqw;padding:.75cqw 1.35cqw;column-gap:1.6cqw}
- #dragonStatus .foe{width:8cqw;height:8cqw}
- #dragonStatus .vital{font-size:2.66cqw;gap:.18em .25em}
- #dragonStatus small{font-size:2.32cqw}
+ :is(#dragonStatus,#queenStatus){width:48.2cqw;height:10.4cqw;padding:.75cqw 1.35cqw;column-gap:1.6cqw}
+ :is(#dragonStatus,#queenStatus) .foe{width:8cqw;height:8cqw}
+ :is(#dragonStatus,#queenStatus) .vital{font-size:2.66cqw;gap:.18em .25em}
+ :is(#dragonStatus,#queenStatus) small{font-size:2.32cqw}
  #panel .actions:has(#replay+#nextLevel) #nextLevel{order:-1;width:100%}
  #panel .actions:has(#replay+#nextLevel){gap:2.5cqw}
  .crown #levels{font-size:2.72cqw}

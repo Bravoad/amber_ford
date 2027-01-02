@@ -11,6 +11,25 @@ function icon(name) {
         p('#fffece', 'M0-6 1-1 5 0 1 1 0 6-1 1-5 0-1-1Z'));
     let art = '';
     switch (name) {
+    case 'diadem': {
+        art = p('#dc7c23','M4 13 16 21 24 6 32 21 44 13 38 36 10 36Z',ink,2.1) +
+              p('#ffe792','M4 13 17 20 24 6 31 20 44 13 35 26 24 18 13 26Z') +
+              line('M9 34 Q24 40 39 34M11 38 Q24 44 37 38','#ffdf85',2.4) +
+              p('#7036cd','M15 25 24 14 33 25 24 37Z','#fff2c7',2.3) +
+              p('#ebacff','M17 25 24 17 24 26Z') + p('#411878','M24 26 31 25 24 34Z') +
+              spark(24,7,5) + spark(5,13,4) + spark(43,13,4);
+        break;
+    }
+    case 'chain': {
+        const link = 'M15 25 11 25C3 25 3 8 11 8H21C29 8 29 25 21 25H19';
+        const both = link + ' M33 23H37C45 23 45 40 37 40H27C19 40 19 23 27 23H29 M15 17 33 31';
+        art = line(both,'#391456',8)+line(both,'#efc4ff',5)+line(both,'#fffbea',2)+spark(31,9,5);
+        break;
+    }
+    case 'storm':
+        art = p('#7edaff','M23 3 7 28H20L14 45 41 17H28L36 3Z','#24236d',3) +
+              p('#ffffde','M24 5 12 25H24L19 37 36 20H24L32 5Z') + spark(10,12) + spark(38,33);
+        break;
     case 'shard': {
         art = p('#113a56','M9 29 17 10 31 3 39 15 34 31 19 44Z','#ffd574',2.4) +
               p('#2ee3f2','M12 28 19 11 30 6 36 16 31 29 19 41Z') +

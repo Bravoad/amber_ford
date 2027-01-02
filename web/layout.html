@@ -13,7 +13,7 @@
   <section class="load-window trim" aria-labelledby="loadingTitle">
     <div id="loadingGem" aria-hidden="true"></div>
     <h1 id="loadingTitle">Янтарный брод</h1>
-    <div id="loadingProgress" role="progressbar" aria-labelledby="loadingStatus" aria-valuemin="0" aria-valuemax="11" aria-valuenow="0">
+    <div id="loadingProgress" role="progressbar" aria-labelledby="loadingStatus" aria-valuemin="0" aria-valuemax="14" aria-valuenow="0">
       <div class="load-track"><i></i></div>
     </div>
     <div id="loadingStatus" role="status">Загрузка карты…</div>
@@ -47,14 +47,17 @@ const binary = '/*WASM*/';
 /*RULES*/
 </script>
 <!-- Keep large data URLs after the first screen. Start decoding as each arrives. -->
-<script>loadArt('#stage:not(.north,.crown) #map, #select1, #loading:not(.north,.crown,.battle)::before','/*VALLEY*/')</script>
+<script>loadArt('#stage:not(.north,.crown,.gardens) #map, #select1, #loading:not(.north,.crown,.gardens,.battle)::before','/*VALLEY*/')</script>
 <script>loadArt('.north #map, #select2, #loading.north:not(.battle)::before','/*NORTH*/')</script>
-<script>loadArt('#stage:not(.north,.crown) #arena, #loading.battle:not(.north,.crown)::before','/*ARENA*/')</script>
+<script>loadArt('#stage:not(.north,.crown,.gardens) #arena, #loading.battle:not(.north,.crown,.gardens)::before','/*ARENA*/')</script>
 <script>loadArt('.north #arena, #loading.north.battle::before','/*ICE*/')</script>
 <script>loadArt('.crown #map, #select3, #loading.crown:not(.battle)::before','/*CROWN*/')</script>
 <script>loadArt('.crown #arena, #loading.crown.battle::before','/*CALDERA*/')</script>
+<script>loadArt('.gardens #map, #select4, #loading.gardens:not(.battle)::before','/*GARDENS*/')</script>
+<script>loadArt('.gardens #arena, #loading.gardens.battle::before','/*TERRACE*/')</script>
 <script>loadArt('.tokenface','/*PORTRAITS*/')</script>
 <script>loadArt('.tokenface.monster','/*MONSTERS*/')</script>
+<script>loadArt('.tokenface.court','/*COURT*/')</script>
 <script>loadArt('.p0','/*KIPET*/')</script>
 <script>loadArt('.p1','/*ALLIES*/')</script>
 <script>loadArt('.p1.recruit','/*RECRUITS*/')</script>
